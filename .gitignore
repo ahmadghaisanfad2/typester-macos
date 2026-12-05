@@ -4,3 +4,4 @@
 dist/
 .cursor/
 Vendor/llama/
+.wrangler/

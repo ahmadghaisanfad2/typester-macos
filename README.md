@@ -18,6 +18,9 @@ Alir lives in your menu bar and lets you dictate text directly into any applicat
 
 Features:
 - **Multiple providers** — Choose Soniox, Deepgram, OpenAI, OpenRouter, or xAI for speech recognition
+- **On-device dictation** — The **Local** provider runs Whisper on your Mac (Core ML), no API key and no audio leaving the Mac. Install and delete models in Settings → Models, which suggests the best fit for your Mac
+- **Dictation cleanup** — Optional: fixes punctuation, fillers and stutters before paste, either on-device (Qwen 3.5, downloaded in Settings → Models) or with your saved OpenAI, OpenRouter or xAI key. Falls back to your original words if it fails or is slow
+- **Trailing space** — Choose whether each dictation ends with a space (Settings → Dictation)
 - **Press-to-speak** — Hold a key to dictate, release to paste (default mode; pick any side of ⌘ ⌥ ⌃ ⇧ or Fn)
 - **Toggle mode** — Or use a global hotkey to start/stop recording (triple-tap ⌘⌘⌘ or record any custom shortcut combo)
 - **Floating pill** — Optional always-on-top pill: click to start/stop dictation, and it morphs in place into the live caption bar while dictating. Rests centered above the Dock (edge configurable in Settings); hover the caption for **Stop** or **Cancel**
@@ -151,6 +154,8 @@ swift run dictionary-smoke --build-system native
 ```bash
 ./scripts/build-release.sh
 ```
+
+The release script first runs `scripts/build-llama.sh`, which builds llama.cpp (used for on-device dictation cleanup) as a static library for both architectures. It needs `cmake` and takes about 3 minutes the first time; the result is cached in `Vendor/llama` (git-ignored). Builds without it still work: the cleanup option then reports that on-device cleanup is not part of the build. After adding or removing `Vendor/llama`, run `swift package reset` once (SwiftPM caches the manifest).
 
 This creates a universal binary (arm64 + x86_64), signs it if you have a Developer ID certificate, and packages `Alir.app` into a DMG at `dist/Alir-x.x.x.dmg`. The bundle identifier
 (`com.typester.app`), executable name, Keychain/UserDefaults keys, `TYPESTER_*`

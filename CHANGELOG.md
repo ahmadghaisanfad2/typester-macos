@@ -2,6 +2,22 @@
 
 All notable changes to Alir (formerly Typester) are documented in this file.
 
+## [1.27.0] — 2026-12-05
+
+### Added
+- **On-device dictation, no API key needed.** A new **Local** provider runs OpenAI's Whisper on your Mac with Core ML, so your audio never leaves it. Settings → Models lists Whisper Tiny, Base, Small, Large v3 Turbo and Large v3 Turbo (full), grouped by what suits your Mac, with how well each handles Indonesian, English and Arabic. Install and delete models with one click: downloads show progress, resume after an interruption, are pinned to an exact version and checked against a fingerprint before use, and finish with a checkmark. NVIDIA Nemotron and Parakeet are listed as planned: their Mac runtime needs macOS 14 on Apple Silicon, and Alir still supports macOS 13 and Intel Macs.
+- **Dictation cleanup.** Optional, and off by default. It fixes punctuation, removes filler words and stutters, and never translates or answers what you said. Choose where it runs in Settings → Dictation → Cleanup:
+  - **On-device** with Qwen 3.5, downloaded from Settings → Models: 2B (1.28 GB, recommended for Apple Silicon with 8 GB or more) or 0.8B (533 MB, for smaller or Intel Macs). It runs inside Alir; nothing is sent anywhere.
+  - **Cloud API** with the key you already saved for OpenAI, OpenRouter or xAI, and a cheap, fast default model for each (OpenRouter also takes any model id). Only the finished text is sent, never audio, and only when you choose this option.
+  - If cleanup fails or takes too long, your original words are typed instead, so a dictation is never lost or held up. Dictations always paste in the order you spoke them, and if you switch apps while cleanup runs, the text still goes to the app you dictated into.
+- **"Add a space after transcription."** A new switch in Settings → Dictation. It is on by default, as before; turn it off if you don't want a trailing space after each dictation.
+
+### Changed
+- **Redesigned Settings.** Rounded "bubble" cards and raised, softly animated buttons and switches across every pane, with a new Models pane.
+
+### Fixed
+- Re-transcribing a history entry with the Local provider uses the recording's own sample rate.
+
 ## [1.26.1] — 2026-12-05
 
 ### Fixed
