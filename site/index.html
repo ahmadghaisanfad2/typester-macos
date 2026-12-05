@@ -145,7 +145,7 @@
   .bloom span:nth-child(5) { left: 60%; background: var(--b5); width: 34%; animation-duration: 2.7s; animation-delay: -1.2s; }
   @keyframes sway { from { transform: translate(-8%, 8px) scale(.9); } to { transform: translate(8%, -6px) scale(1.12); } }
   .note { font-family: Caveat, cursive; font-size: 24px; color: var(--ink-2); margin-top: 14px; display: flex; align-items: center; gap: 8px; transform: translateX(64px) rotate(-2deg); }
-  .note svg { width: 44px; height: 44px; margin-top: -40px; margin-right: -2px; flex-shrink: 0; }
+  .note svg { width: 60px; height: 42px; flex-shrink: 0; position: relative; top: -20px; margin-right: -2px; }
   @media (max-width: 520px) { .note { transform: translateX(36px) rotate(-2deg); font-size: 21px; } }
   .note kbd { font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; background: var(--card); border-radius: 6px; padding: 2px 7px; box-shadow: 0 0 0 1px var(--line), 0 1px 0 rgba(0,0,0,.08); }
   .toast { position: absolute; top: -40px; font-size: 14px; font-weight: 600; color: var(--ink-2); background: var(--card); padding: 6px 12px; border-radius: 999px; box-shadow: var(--shadow); opacity: 0; transform: translateY(6px); transition: .25s; pointer-events: none; white-space: nowrap; }
@@ -370,6 +370,22 @@
   .seg .knob { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(29,29,31,.06), 0 1px 3px rgba(0,0,0,.1), 0 4px 12px rgba(20,16,40,.08); }
   .showcase[data-theme="dark"] .seg .knob { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 1px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.3); }
   .rel summary .latest { background: linear-gradient(180deg, #8A6CFF, #6A48F5); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 0 1px rgba(80,50,200,.5); }
+  /* Providers: logo grid and a larger $1 card */
+  .logos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .logos li { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: 22px; background: var(--card-fill); box-shadow: var(--bevel-card); transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+  .logos li:hover { transform: translateY(-2px); }
+  .logos li img { width: 52px; height: 52px; border-radius: 14px; flex: none; box-shadow: 0 0 0 1px var(--line), 0 4px 10px -4px rgba(0,0,0,.18); }
+  .logos li b { display: block; font-size: 17px; font-weight: 700; }
+  .logos li span { display: block; color: var(--ink-2); font-size: 13.5px; line-height: 1.35; margin-top: 2px; }
+  .logos li.rec { grid-column: 1 / -1; padding: 24px; box-shadow: var(--bevel-card), 0 0 0 2px var(--b2); }
+  .logos li.rec img { width: 68px; height: 68px; border-radius: 18px; }
+  .logos li.rec b { font-size: 21px; }
+  .logos li.rec small { font-size: 12px; font-weight: 700; color: var(--b2); background: rgba(124,92,255,.1); border-radius: 999px; padding: 3px 9px; margin-left: 6px; vertical-align: 3px; }
+  .logos li.rec span { font-size: 15px; }
+  #providers .price { margin-top: 32px; padding: 34px 36px; gap: 26px; }
+  #providers .price b { font-size: 104px; }
+  #providers .price span { font-size: 20px; line-height: 1.45; }
+  @media (max-width: 520px) { .logos { grid-template-columns: 1fr; } #providers .price { flex-direction: column; align-items: flex-start; } #providers .price b { font-size: 84px; } }
 </style>
 </head>
 <body>
@@ -419,7 +435,7 @@
           <span class="label" id="label"><span class="hint">Hold to talk</span></span>
         </button>
         <div class="note">
-          <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 34C16 35 25 26 27 5M27 5l-5.5 5M27 5l4.5 6"/></svg>
+          <svg viewBox="0 0 34 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M31 20C22 21 9 17 5 5m0 0L3 12m2-7 6 4"/></svg>
           press &amp; hold it, or hold <kbd>space</kbd>
         </div>
       </div>
@@ -513,13 +529,15 @@
         <p class="eyebrow">Pay as you go</p>
         <h2>Pennies,<br>not a plan.</h2>
         <p class="sub">You pay the speech provider directly for what you dictate. Alir itself is free.</p>
-        <ul class="providers">
-          <li class="rec">Soniox<small>Recommended</small></li>
-          <li>Deepgram</li><li>OpenAI</li><li>xAI</li><li>OpenRouter</li>
-        </ul>
         <div class="price"><b>$1</b><span>is about 8 hours of live dictation on Soniox, at its listed $0.12 an hour. That lasts weeks of everyday use.</span></div>
       </div>
-      <img class="shot" src="assets/settings.png" alt="Alir Settings, Provider pane: Soniox selected and recommended, with Deepgram, OpenAI, xAI and OpenRouter listed" width="1400" height="1042" loading="lazy">
+      <ul class="logos" aria-label="Supported speech providers">
+        <li class="rec"><img src="assets/providers/soniox.png" alt="" width="64" height="64" loading="lazy"><div><b>Soniox <small>Recommended</small></b><span>Fast real-time streaming with strong multilingual accuracy, Indonesian included</span></div></li>
+        <li><img src="assets/providers/deepgram.png" alt="" width="64" height="64" loading="lazy"><div><b>Deepgram</b><span>Low-latency streaming</span></div></li>
+        <li><img src="assets/providers/openai.png" alt="" width="64" height="64" loading="lazy"><div><b>OpenAI</b><span>Live or after you stop</span></div></li>
+        <li><img src="assets/providers/xai.png" alt="" width="64" height="64" loading="lazy"><div><b>xAI</b><span>Grok voice transcription</span></div></li>
+        <li><img src="assets/providers/openrouter.png" alt="" width="64" height="64" loading="lazy"><div><b>OpenRouter</b><span>Many models, one key</span></div></li>
+      </ul>
     </div>
   </section>
 
@@ -529,7 +547,7 @@
       <h2>Updated often.</h2>
       <div class="live" id="live"><span class="dot"></span><span id="liveText">Straight from GitHub Releases</span></div>
       <div class="releases" id="releases">
-        <details class="rel" open>
+        <details class="rel">
           <summary><h3>Alir 1.26.1</h3><span class="latest">Latest</span><time>5 Dec 2026</time>
             <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
           <div class="body">
@@ -667,7 +685,7 @@
     $("[data-when]").forEach((el) => (el.textContent = when ? ` · ${when}` : ""));
 
     document.getElementById("releases").innerHTML = list.slice(0, 4).map((r, i) => `
-      <details class="rel"${i === 0 ? " open" : ""}>
+      <details class="rel">
         <summary><h3>${esc(r.name)}</h3>${i === 0 ? '<span class="latest">Latest</span>' : ""}<time datetime="${r.published_at}">${fmtDate(r.published_at)}</time>${chev}</summary>
         <div class="body">${renderNotes(r.body)}</div>
       </details>`).join("");
