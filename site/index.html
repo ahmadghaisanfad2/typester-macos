@@ -382,9 +382,14 @@
   .logos li.rec b { font-size: 21px; }
   .logos li.rec small { font-size: 12px; font-weight: 700; color: var(--b2); background: rgba(124,92,255,.1); border-radius: 999px; padding: 3px 9px; margin-left: 6px; vertical-align: 3px; }
   .logos li.rec span { font-size: 15px; }
-  #providers .price { margin-top: 32px; padding: 34px 36px; gap: 26px; }
-  #providers .price b { font-size: 104px; }
-  #providers .price span { font-size: 20px; line-height: 1.45; }
+  /* Both columns share one height: heading + $1 card on the left, the logo grid fills the right */
+  #providers .split { align-items: stretch; }
+  #providers .split > div { display: flex; flex-direction: column; }
+  #providers .price { margin-top: auto; padding: 30px 34px; gap: 24px; }
+  #providers .price b { font-size: 92px; }
+  #providers .price span { font-size: 19px; line-height: 1.45; }
+  #providers .logos { height: 100%; grid-template-rows: 1.3fr 1fr 1fr; }
+  @media (max-width: 900px) { #providers .logos { height: auto; grid-template-rows: none; } #providers .price { margin-top: 32px; } }
   @media (max-width: 520px) { .logos { grid-template-columns: 1fr; } #providers .price { flex-direction: column; align-items: flex-start; } #providers .price b { font-size: 84px; } }
 </style>
 </head>
