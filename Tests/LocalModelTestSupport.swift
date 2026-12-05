@@ -116,11 +116,11 @@ final class MockModelTransport: LocalModelTransport, @unchecked Sendable {
         }
         let remote = components[(resolve + 2)...].joined(separator: "/")
 
-        lock.lock()
-        requests.append((remote, resumeData))
-        let behavior = scripted[remote]?.isEmpty == false ? scripted[remote]!.removeFirst() : .serve
-        let data = contents[remote]
-        lock.unlock()
+        let (behavior, data) = lock.withLock { () -> (Behavior, Data?) in
+            requests.append((remote, resumeData))
+            let behavior = scripted[remote]?.isEmpty == false ? scripted[remote]!.removeFirst() : .serve
+            return (behavior, contents[remote])
+        }
 
         guard let data else { throw LocalModelDownloadError.httpStatus(404) }
         if Task.isCancelled { throw LocalModelDownloadError.cancelled(resumeData: nil) }

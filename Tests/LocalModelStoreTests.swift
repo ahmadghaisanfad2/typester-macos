@@ -5,14 +5,16 @@ import XCTest
 final class LocalModelStoreTests: XCTestCase {
     private var root: URL!
     private var defaults: UserDefaults!
-    private var suiteName: String!
+    /// One fixed suite, cleared around each test: macOS keeps an (empty)
+    /// plist per suite name, so a fresh name per test litters Preferences.
+    private let suiteName = "alir-store-tests"
     private let small = FakeModelFixture.make(id: "fake-small", accuracy: 2)
     private let large = FakeModelFixture.make(id: "fake-large", accuracy: 4)
 
     override func setUp() async throws {
         root = makeTemporaryDirectory("alir-store")
-        suiteName = "alir-store-tests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)
+        defaults.removePersistentDomain(forName: suiteName)
     }
 
     override func tearDown() async throws {

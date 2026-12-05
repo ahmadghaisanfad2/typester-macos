@@ -155,9 +155,9 @@ private final class RecordingEngine: LocalTranscriptionEngine, @unchecked Sendab
     }
 
     func transcribe(samples: [Float], language: String?, prompt: String?, modelFolder: URL) async throws -> String {
-        lock.lock()
-        calls.append(Call(samples: samples.count, language: language, prompt: prompt, folder: modelFolder))
-        lock.unlock()
+        lock.withLock {
+            calls.append(Call(samples: samples.count, language: language, prompt: prompt, folder: modelFolder))
+        }
         if delay > 0 {
             try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         }
