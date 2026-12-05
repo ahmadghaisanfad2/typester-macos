@@ -62,6 +62,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let uncommittedAudioPCM = AudioSessionBuffer()
     private var sessionAppName = ""
     private var sessionSampleRate: Double = 16_000
+    /// Uptime when the press-to-speak key started the current recording.
+    private var pressActivatedAt: TimeInterval?
     private var sessionPastedText = ""
     private var isRetranscribing = false
     private var retranscribeEntryID: UUID?
@@ -1977,12 +1979,42 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // A shortcut recorder in Settings is capturing keys; holding the
             // push key there is configuration, not dictation.
             guard !HotkeyManager.shared.isSuspended else { return }
-            self?.startRecording()
+            guard let self else { return }
+            let wasRecording = self.isRecording
+            self.startRecording()
+            // Only a press that started this recording is judged on release;
+            // one started from the menu still stops and transcribes as before.
+            self.pressActivatedAt = (!wasRecording && self.isRecording)
+                ? ProcessInfo.processInfo.systemUptime
+                : nil
         }
 
         PressKeyMonitor.shared.onKeyReleased = { [weak self] in
             guard SettingsStore.shared.activationMode == .pressToSpeak else { return }
-            self?.stopRecording()
+            self?.releasePressToSpeak()
+        }
+    }
+
+    /// Releasing the press-to-speak key. A tap, or a short press with no
+    /// speech, is discarded like Escape: otherwise the provider turns the
+    /// fraction of a second of room noise into a filler word ("ya") and it
+    /// gets pasted. Covers the chord-cancel path too (⌘C while holding ⌘).
+    private func releasePressToSpeak() {
+        let activatedAt = pressActivatedAt
+        pressActivatedAt = nil
+        guard isRecording, let activatedAt else {
+            stopRecording()
+            return
+        }
+        let heldFor = ProcessInfo.processInfo.systemUptime - activatedAt
+        let heardSpeech = PressToSpeakReleasePolicy.needsSpeechCheck(heldFor: heldFor)
+            && VoiceActivity.containsSpeech(pcm16: sessionAudioPCM.snapshot(), sampleRate: sessionSampleRate)
+        switch PressToSpeakReleasePolicy.decision(heldFor: heldFor, heardSpeech: heardSpeech) {
+        case .transcribe:
+            stopRecording()
+        case .discard:
+            Debug.log(String(format: "Press-to-speak released after %.2fs without speech; discarding", heldFor))
+            cancelActiveTranscription()
         }
     }
 

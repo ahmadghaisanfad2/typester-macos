@@ -2,6 +2,12 @@
 
 All notable changes to Alir (formerly Typester) are documented in this file.
 
+## [1.26.1] — 2026-12-05
+
+### Fixed
+- **A quick tap of the press-to-speak key no longer types a stray word.** Tapping the key without holding it still opened the microphone, and the fraction of a second of room noise could come back as a filler word such as "ya" that was pasted into your app. Now a tap does nothing, and a press shorter than a second is only transcribed if you actually spoke. Longer holds work exactly as before, and the toggle shortcut is unchanged.
+- **Using a press-to-speak modifier in a shortcut no longer starts a dictation.** With a key such as Left ⌘ set for press-to-speak, pressing ⌘C or another shortcut quickly is now ignored instead of sending a burst of noise to be transcribed.
+
 ## [1.26.0] — 2026-12-05
 
 ### Added
