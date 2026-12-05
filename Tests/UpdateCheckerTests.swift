@@ -90,7 +90,7 @@ final class UpdateCheckerTests: XCTestCase {
     func testParseReleasePrefersTypesterDMG() {
         let json: [String: Any] = [
             "tag_name": "v1.5.0",
-            "html_url": "https://github.com/ahmadghaisanfad2/typester-macos/releases/tag/v1.5.0",
+            "html_url": "https://github.com/ahmadghaisanfad2/alir/releases/tag/v1.5.0",
             "assets": [
                 [
                     "name": "notes.txt",
@@ -110,6 +110,45 @@ final class UpdateCheckerTests: XCTestCase {
         let release = GitHubReleaseInfo.parse(json: json)
         XCTAssertEqual(release?.tagName, "v1.5.0")
         XCTAssertEqual(release?.dmgDownloadURL?.absoluteString, "https://example.com/Typester-1.5.0.dmg")
+    }
+
+    func testParseReleasePrefersAlirDMG() {
+        let json: [String: Any] = [
+            "tag_name": "v1.26.0",
+            "assets": [
+                ["name": "Alir-1.26.0.dmg", "browser_download_url": "https://example.com/Alir-1.26.0.dmg"],
+                ["name": "Other.dmg", "browser_download_url": "https://example.com/Other.dmg"],
+            ]
+        ]
+        XCTAssertEqual(
+            GitHubReleaseInfo.parse(json: json)?.dmgDownloadURL?.absoluteString,
+            "https://example.com/Alir-1.26.0.dmg"
+        )
+    }
+
+    /// Typester ≤1.25.16 picked the first `typester*` DMG, else the last DMG.
+    /// Releases after the rename ship exactly one DMG named Alir-x.y.z.dmg
+    /// (plus non-DMG assets), which those clients must still select.
+    func testLegacyClientRuleStillSelectsTheRenamedDMG() {
+        func legacyPick(_ names: [String]) -> String? {
+            var picked: String?
+            for name in names where name.lowercased().hasSuffix(".dmg") {
+                picked = name
+                if name.lowercased().hasPrefix("typester") { break }
+            }
+            return picked
+        }
+        let assets = ["Install Alir.txt", "Alir-1.26.0.dmg", "checksums.txt"]
+        XCTAssertEqual(legacyPick(assets), "Alir-1.26.0.dmg")
+
+        let json: [String: Any] = [
+            "tag_name": "v1.26.0",
+            "assets": assets.map { ["name": $0, "browser_download_url": "https://example.com/\($0)"] }
+        ]
+        XCTAssertEqual(
+            GitHubReleaseInfo.parse(json: json)?.dmgDownloadURL?.lastPathComponent,
+            legacyPick(assets)
+        )
     }
 
     func testOutcomeUpToDate() throws {
@@ -191,7 +230,7 @@ final class UpdateCheckerTests: XCTestCase {
     }
 
     func testGithubConstantsPointAtFork() {
-        XCTAssertTrue(githubURL.contains("ahmadghaisanfad2/typester-macos"))
-        XCTAssertTrue(githubReleasesAPIURL.contains("ahmadghaisanfad2/typester-macos/releases/latest"))
+        XCTAssertTrue(githubURL.contains("ahmadghaisanfad2/alir"))
+        XCTAssertTrue(githubReleasesAPIURL.contains("ahmadghaisanfad2/alir/releases/latest"))
     }
 }

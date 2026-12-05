@@ -1,6 +1,33 @@
 # Changelog
 
-All notable changes to Typester are documented in this file.
+All notable changes to Alir (formerly Typester) are documented in this file.
+
+## [1.26.0] — 2026-12-05
+
+### Added
+- **Typester is now Alir.** New name and a new "airflow" app and menu bar icon. Your permissions, API keys, settings and dictionary carry over: the bundle identifier, Keychain entries and signing identity are unchanged. Updating in-app moves `Typester.app` to `Alir.app`; if you install the new disk image by hand, the old copy is moved to the Trash on first launch.
+- **Install help for the unsigned app.** The disk image now includes "Install Alir.txt", and the README and release notes explain how to open Alir the first time (System Settings → Privacy & Security → Open Anyway).
+- **New onboarding.** An animated walkthrough. To grant Accessibility you drag the app icon straight into the System Settings list, and Alir notices when the permission turns on.
+- **Soniox is the recommended provider.** It is listed first with a "Recommended" badge. Every provider has a "Get an API key" button and a pricing link, and Soniox notes that a $1 top-up covers about 8 hours of live dictation.
+- **Support Alir.** A new Settings pane with a GitHub Sponsors link and, for Indonesia, a QRIS code (GoPay merchant) that any e-wallet or banking app can scan.
+- **Light mode.** Settings → Appearance → Theme picks System, Light or Dark for the whole app. The floating HUD follows it: a white capsule with a softer voice gradient and dark text in light mode, the near-black capsule in dark mode.
+- **Global shortcuts for everything.** Settings → Keyboard Shortcuts binds a key combo to: start / stop dictation (works alongside press-to-speak), paste last transcript (⌃⌥V), copy last transcript, re-transcribe the last recording, show / hide the floating pill (⌃⌥P), teach last transcript, and open Settings (⌃⌥,). Combos another app already owns are flagged instead of firing twice; conflicts are shown inline. Shortcuts also appear next to their menu bar items.
+- **Redesigned Settings.** A sidebar with search and grouped panes (General, Appearance, Keyboard Shortcuts, Provider, Dictation, Dictionary, Permissions, Support), grouped cards, and back / forward navigation. The interface uses SF Pro throughout.
+
+### Changed
+- **The live caption glides.** Each new word fades in and the line slides left smoothly; while the text fits, the capsule grows around it and stays centred. Older words fade out on the left once the capsule is at full width.
+- **The HUD never moves or resizes while you speak.** It used to resize its window on every word, which made it jitter. The window now has a fixed size for the whole dictation and everything animates inside it; it is also click-through outside the capsule.
+- **No more waveform, and a much nicer gradient.** The voice gradient is the level meter: blue, violet, pink and a touch of orange rise from the bottom centre of the capsule and climb higher as you speak louder, fading out toward the sides. The thin dark edge around it is gone, and light mode gets the same vivid colours. The microphone FFT that fed the bars is no longer computed.
+- **Dictation starts from a small centred pill** showing the app you are typing into, and grows as your words arrive.
+- **Your last words show up after you stop.** Real-time providers send their final words after the stop; the caption now keeps them instead of switching to "Transcribing", and stays on screen while the edge beam runs.
+- **Hover Stop / Cancel** is a compact centred pair instead of two bars spanning the caption.
+- **The voice glow animates at the same speed on 60 Hz and 120 Hz (ProMotion) displays.**
+- **Text is pasted sooner after you stop.** Alir no longer waits 300 ms before asking the provider to finish, saves the history entry after the paste instead of before it, and gives up faster on text fields that cannot be read for automatic learning. Soniox async jobs are checked every 0.3 s instead of every second. The HUD's grow, shrink and word animations are also quicker.
+
+### Fixed
+- **Starting a dictation while the previous one was still finishing lost the previous one.** Alir now waits for it, for up to 8 seconds.
+- **A re-transcribe after cancelling a dictation could hang and block dictation until relaunch.**
+- **Opening "Teach last transcript" twice left an orphaned window.**
 
 ## [1.25.16] — 2026-11-13
 

@@ -38,7 +38,8 @@ jobs:
           rm -f scripts/build-release.sh.bak
 
       # Import the stable "Typester Developer" identity so this DMG keeps the same
-      # designated requirement as local releases. Without it, CI ad-hoc signs and
+      # designated requirement as local releases (the name stays after the
+      # rename to Alir: a new identity would drop every user's grants). Without it, CI ad-hoc signs and
       # every update drops Accessibility / Microphone (press-to-speak and paste die).
       - name: Import stable signing identity
         env:
@@ -55,38 +56,32 @@ jobs:
         run: |
           TAG="${{ steps.version.outputs.tag }}"
           VERSION="${{ steps.version.outputs.version }}"
-          DMG="dist/Typester-${VERSION}.dmg"
+          # Exactly one DMG per release: Typester ≤1.25 updaters take the last
+          # .dmg asset unless one starts with "typester".
+          DMG="dist/Alir-${VERSION}.dmg"
           test -f "$DMG"
 
+          # Notes: matching CHANGELOG.md section + shared install/Gatekeeper text.
           NOTES="$(mktemp)"
-          cat > "$NOTES" <<EOF
-          ## Typester ${VERSION}
-
-          ### What's new
-          - **xAI (Grok) STT provider** — dictate through xAI with your own API key
-          - **Real-time or async modes** — stream live text over the xAI WebSocket, or batch-transcribe after you stop
-          - Live interim text, paste-on-pause, and speaker diarization for Focus on my voice
-
-          ### Install
-          1. Download \`Typester-${VERSION}.dmg\`
-          2. Open the DMG and drag Typester to Applications
-          3. If Gatekeeper blocks an unsigned build: Right-click → Open
-
-          ### Updating
-          Already running Typester 1.15.0 or newer? Update from the app itself — menu bar
-          icon → Check for Updates… (or Settings → Check for Updates).
-
-          ### Permissions
-          Builds signed with the stable Typester identity keep Accessibility and Microphone
-          across updates. If you upgraded from an ad-hoc build and dictation stops working,
-          open Typester → Fix access (or Settings → Permissions) and relaunch once.
-          EOF
+          python3 - CHANGELOG.md "$VERSION" scripts/release-install-notes.md "$NOTES" <<'PY'
+          import re, sys
+          from pathlib import Path
+          changelog, version, install_path, notes = sys.argv[1:5]
+          install = Path(install_path).read_text().replace("__VERSION__", version)
+          section = ""
+          if Path(changelog).is_file():
+              m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## |\Z)",
+                            Path(changelog).read_text(), flags=re.M | re.S)
+              if m:
+                  section = m.group(1).strip() + "\n\n"
+          Path(notes).write_text(f"## Alir {version}\n\n{section}{install}")
+          PY
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$DMG" --clobber
           else
             gh release create "$TAG" "$DMG" \
-              --title "Typester ${VERSION}" \
+              --title "Alir ${VERSION}" \
               --notes-file "$NOTES"
           fi
           rm -f "$NOTES"

@@ -3,6 +3,7 @@ import SwiftUI
 import Carbon.HIToolbox
 import AVFoundation
 import CoreAudio
+import ServiceManagement
 import TypesterCore
 
 public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -65,6 +66,12 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var isRetranscribing = false
     private var retranscribeEntryID: UUID?
     private var pendingFinalizeWorkItem: DispatchWorkItem?
+    /// When the last stop handed the session to the provider to finish.
+    /// Starting again before that lands would cancel the finalize and lose the
+    /// previous dictation, so starts wait for it — up to a grace period, so a
+    /// provider that never answers can not lock dictation out.
+    private var finalizeRequestedAt: Date?
+    private static let finalizeGracePeriod: TimeInterval = 8
     private let recoveryLock = NSLock()
     private var recoveryPendingChunks: [Data] = []
     private var recoveryGeneration: UInt = 0
@@ -108,6 +115,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - App lifecycle
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before any window or the HUD exists, so nothing renders in the
+        // wrong appearance first.
+        AppearanceController.shared.start()
         sttProvider = createSTTProvider()
         setupIcons()
         setupStatusItem()
@@ -156,6 +166,20 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self,
             selector: #selector(floatingPillVisibilityChanged),
             name: .floatingPillVisibilityChanged,
+            object: nil
+        )
+        // HotkeyManager re-registers on binding changes itself; the menu only
+        // needs to show the new (or newly refused) shortcuts.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(hotkeyHintsChanged),
+            name: .hotkeyBindingsChanged,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(hotkeyHintsChanged),
+            name: .hotkeyRegistrationChanged,
             object: nil
         )
 
@@ -210,7 +234,50 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.autoCheckForUpdates()
         }
 
+        // Typester → Alir rename housekeeping (login item, stale bundle).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.finishLegacyBundleMigration()
+        }
+
         applyDebugOverrides()
+    }
+
+    /// After the Typester → Alir rename: re-registers Launch at Login if the
+    /// updater moved the bundle, and sends a leftover Typester.app next to
+    /// this Alir.app to the Trash so only one copy with this bundle
+    /// identifier remains. Grants are tied to the bundle identifier and code
+    /// signature, not the path, so nothing needs re-approving.
+    private func finishLegacyBundleMigration() {
+        LegacyBundleMigration.refreshLoginItemIfNeeded()
+
+        let running = Bundle.main.bundleURL
+        guard let legacy = LegacyBundleMigration.legacySiblingToRetire(
+            runningBundleURL: running,
+            runningVersion: appVersion,
+            bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.typester.app"
+        ) else { return }
+
+        // Never pull the bundle out from under a copy that is still running.
+        let legacyPath = legacy.standardizedFileURL.path
+        let stillRunning = NSRunningApplication
+            .runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.typester.app")
+            .contains { $0.bundleURL?.standardizedFileURL.path == legacyPath }
+        guard !stillRunning else {
+            Debug.log("legacy bundle \(legacyPath) is running; leaving it in place")
+            return
+        }
+
+        // Launch at Login may still point at the old copy.
+        if #available(macOS 13.0, *), SMAppService.mainApp.status == .enabled {
+            UserDefaults.standard.set(true, forKey: LegacyBundleMigration.loginItemNeedsRefreshDefaultsKey)
+        }
+        do {
+            try FileManager.default.trashItem(at: legacy, resultingItemURL: nil)
+            Debug.log("moved legacy bundle \(legacyPath) to the Trash")
+        } catch {
+            Debug.log("could not trash legacy bundle \(legacyPath): \(error.localizedDescription)")
+        }
+        LegacyBundleMigration.refreshLoginItemIfNeeded()
     }
 
     private func autoCheckForUpdates() {
@@ -231,11 +298,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Environment-driven hooks used for automated visual checks:
     /// TYPESTER_APPEARANCE=dark|light, TYPESTER_FAKE_TRANSCRIPT=…,
-    /// TYPESTER_DEMO=settings|onboarding|teach|pill, TYPESTER_PILL_MODE=live|processing|reconnecting|collapsed|hover,
+    /// TYPESTER_DEMO=settings|onboarding|teach|pill, TYPESTER_PILL_MODE=live|start|processing|reconnecting|collapsed|hover,
     /// TYPESTER_PANE=<settings pane>, TYPESTER_SNAPSHOT=/path.png,
     /// TYPESTER_QA_PASTE=… (exercise the real paste/learning path after launch),
     /// TYPESTER_FORCE_STABLE_SIGNING_MIGRATION_NOTICE=1 (render the migration alert),
-    /// TYPESTER_INSTALL_UPDATE=/path/to/Typester-x.y.z.dmg (self-update E2E test).
+    /// TYPESTER_INSTALL_UPDATE=/path/to/Alir-x.y.z.dmg (self-update E2E test).
     private func applyDebugOverrides() {
         let env = ProcessInfo.processInfo.environment
 
@@ -386,7 +453,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             subtitleOverlay.showProcessing()
         case "reconnecting":
             subtitleOverlay.showReconnecting()
+        case "start":
+            // Just started: icon + app name, no words yet.
+            subtitleOverlay.updateLevel(0.5)
         default:
+            subtitleOverlay.updateLevel(0.5)
             subtitleOverlay.updateFinal("ship the ")
             subtitleOverlay.updateInterim("release candidate tomorrow")
         }
@@ -433,8 +504,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func showStableSigningMigrationNotice() {
         let alert = NSAlert()
-        alert.messageText = "Finish the one-time Typester upgrade"
-        alert.informativeText = "Typester 1.16 uses a stable signing identity, so the old authorization does not transfer automatically. \(StableSigningMigration.keychainAuthorizationGuidance) Then open Accessibility settings, remove the old Typester entry if present, add /Applications/Typester.app, turn it on, and relaunch Typester."
+        alert.messageText = "Finish the one-time \(AppBrand.name) upgrade"
+        alert.informativeText = "\(AppBrand.name) (formerly \(AppBrand.legacyName)) now uses a stable signing identity, so the old authorization does not transfer automatically. \(StableSigningMigration.keychainAuthorizationGuidance) Then open Accessibility settings, remove the old \(AppBrand.legacyName) entry if present, add \(Bundle.main.bundlePath), turn it on, and relaunch \(AppBrand.name)."
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Open Accessibility Settings")
         alert.addButton(withTitle: "Later")
@@ -465,6 +536,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func floatingPillVisibilityChanged() {
         subtitleOverlay.refreshFloatingPresence()
+    }
+
+    @objc private func hotkeyHintsChanged() {
+        rebuildMenu()
     }
 
     // MARK: - Floating pill
@@ -566,7 +641,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let hosting = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: hosting)
         window.title = "Fix dictation access"
-        window.styleMask = [.titled, .closable]
+        // The view draws its own header, so hide the duplicate title bar text.
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -978,7 +1056,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.sttProvider.sendFinalize()
             }
             pendingFinalizeWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: workItem)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.finalizeGrace, execute: workItem)
         } else {
             subtitleOverlay.clearProcessing()
         }
@@ -1066,10 +1144,20 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    /// Template status-bar glyph: 18×18 pt from MenuBarIcon.png (18 px) plus
+    /// MenuBarIcon@2x.png (36 px) so it stays crisp on Retina displays.
     private func loadMenuBarIcon() -> NSImage {
-        if let image = AssetLoader.loadImage(named: "MenuBarIcon.png") {
+        let pointSize = NSSize(width: 18, height: 18)
+        let reps = ["MenuBarIcon.png", "MenuBarIcon@2x.png"]
+            .compactMap { AssetLoader.loadImage(named: $0) }
+            .flatMap(\.representations)
+        if !reps.isEmpty {
+            let image = NSImage(size: pointSize)
+            for rep in reps {
+                rep.size = pointSize
+                image.addRepresentation(rep)
+            }
             image.isTemplate = true
-            image.size = NSSize(width: 18, height: 18)
             Debug.log("menu bar icon loaded: reps=\(image.representations.count) template=\(image.isTemplate)")
             return image
         }
@@ -1127,18 +1215,32 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Dictate/Stop item
         let title = isRecording ? "Stop" : "Dictate"
-        let shortcut = shortcutDisplayString()
         let recordItem = NSMenuItem(
             title: title,
             action: #selector(toggleRecording),
             keyEquivalent: ""
         )
-
-        let attributed = NSMutableAttributedString(string: "\(title)  \(shortcut)")
-        let shortcutRange = NSRange(location: title.count + 2, length: shortcut.count)
-        attributed.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: shortcutRange)
-        recordItem.attributedTitle = attributed
         recordItem.target = self
+
+        // Key equivalents in a status-item menu are display hints only: the
+        // Carbon hotkeys do the real work. A main key combo renders like any
+        // macOS shortcut; modifier taps and press-to-speak keys cannot be a
+        // key equivalent, so they stay in the title and the optional
+        // "Start / stop dictation" combo takes the shortcut column.
+        let mainCombo = HotkeyManager.mainCombo(
+            shortcut: SettingsStore.shared.shortcutKeys,
+            activationMode: SettingsStore.shared.activationMode
+        )
+        if let mainCombo, HotkeyMenuEquivalent(binding: mainCombo) != nil {
+            recordItem.applyHotkeyHint(mainCombo)
+        } else {
+            let shortcut = shortcutDisplayString()
+            let attributed = NSMutableAttributedString(string: "\(title)  \(shortcut)")
+            let shortcutRange = NSRange(location: title.count + 2, length: shortcut.count)
+            attributed.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: shortcutRange)
+            recordItem.attributedTitle = attributed
+            recordItem.applyHotkeyHint(HotkeyManager.shared.effectiveBinding(for: .toggleDictation))
+        }
 
         menu.addItem(recordItem)
 
@@ -1227,6 +1329,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         teachItem.target = self
         teachItem.isEnabled = !lastTranscript.isEmpty
+        teachItem.applyHotkeyHint(HotkeyManager.shared.effectiveBinding(for: .teachLastTranscript))
         menu.addItem(teachItem)
 
         if let pending = AppUpdater.shared.pending {
@@ -1254,12 +1357,16 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         settingsItem.target = self
         settingsItem.keyEquivalentModifierMask = .command
+        // The global combo replaces the in-menu ⌘, hint when one is bound.
+        if let binding = HotkeyManager.shared.effectiveBinding(for: .openSettings) {
+            settingsItem.applyHotkeyHint(binding)
+        }
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
         menu.addItem(NSMenuItem(
-            title: "Quit Typester",
+            title: "Quit \(AppBrand.name)",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: ""
         ))
@@ -1350,6 +1457,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             openFolderItem.target = self
             recentMenu.addItem(openFolderItem)
         } else {
+            // The "last transcript" shortcuts act on these entries, so their
+            // items carry the hints.
+            let lastTextEntryID = entries.first(where: { $0.hasText })?.id
+            let lastAudioEntryID = entries.first(where: { historyStore.hasAudio(for: $0) })?.id
             for entry in entries {
                 let item = NSMenuItem(title: entry.menuTitle, action: nil, keyEquivalent: "")
                 let sub = NSMenu()
@@ -1362,6 +1473,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 pasteItem.target = self
                 pasteItem.representedObject = entry.id
                 pasteItem.isEnabled = entry.hasText && !isRetranscribing
+                if entry.id == lastTextEntryID {
+                    pasteItem.applyHotkeyHint(HotkeyManager.shared.effectiveBinding(for: .pasteLastTranscript))
+                }
                 sub.addItem(pasteItem)
 
                 let copyItem = NSMenuItem(
@@ -1372,6 +1486,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 copyItem.target = self
                 copyItem.representedObject = entry.id
                 copyItem.isEnabled = entry.hasText
+                if entry.id == lastTextEntryID {
+                    copyItem.applyHotkeyHint(HotkeyManager.shared.effectiveBinding(for: .copyLastTranscript))
+                }
                 sub.addItem(copyItem)
 
                 let retryItem = NSMenuItem(
@@ -1386,6 +1503,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 retryItem.isEnabled = historyStore.hasAudio(for: entry)
                     && !isRecording
                     && !isRetranscribing
+                if entry.id == lastAudioEntryID {
+                    retryItem.applyHotkeyHint(HotkeyManager.shared.effectiveBinding(for: .retranscribeLast))
+                }
                 sub.addItem(retryItem)
 
                 let revealItem = NSMenuItem(
@@ -1474,7 +1594,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             sessionPastedText = ""
         }
-        rebuildMenu()
+        // After the paste, not before it (see `saveSessionToHistory`).
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.postPasteWorkDelay) { [weak self] in
+            self?.rebuildMenu()
+        }
     }
 
     private func saveSessionToHistory(text: String, status: TranscriptEntryStatus) {
@@ -1484,24 +1607,48 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let sampleRate = sessionSampleRate
         uncommittedAudioPCM.clear()
 
-        do {
-            _ = try historyStore.add(
-                text: text,
-                status: status,
-                appName: appName,
-                sampleRate: sampleRate,
-                audioPCM: pcm
-            )
-        } catch {
-            Debug.log("Failed to save transcript history: \(error.localizedDescription)")
+        // Written just after the paste lands: the audio file (~2 MB per minute)
+        // and index are written synchronously, and the ⌘V paste path posts
+        // its keystroke ~50 ms after this call, so writing now delayed it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.postPasteWorkDelay) { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try self.historyStore.add(
+                    text: text,
+                    status: status,
+                    appName: appName,
+                    sampleRate: sampleRate,
+                    audioPCM: pcm
+                )
+            } catch {
+                Debug.log("Failed to save transcript history: \(error.localizedDescription)")
+            }
+            self.rebuildMenu()
         }
     }
+
+    /// Wait before sending finalize after stop; see `stopRecording`.
+    private static let finalizeGrace: TimeInterval = 0.03
+    /// Bookkeeping (history write, menu rebuild) waits until after the paste.
+    private static let postPasteWorkDelay: TimeInterval = 0.15
 
     @objc private func pasteHistoryEntry(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID,
               let entry = historyStore.entries.first(where: { $0.id == id }),
               entry.hasText else { return }
-        let pasteText = entry.text.hasSuffix(" ") ? entry.text : entry.text + " "
+        pasteStoredTranscript(entry.text)
+    }
+
+    @objc private func copyHistoryEntry(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID,
+              let entry = historyStore.entries.first(where: { $0.id == id }),
+              entry.hasText else { return }
+        copyToClipboard(entry.text)
+    }
+
+    /// Re-pastes text that was already formatted when it was first pasted.
+    private func pasteStoredTranscript(_ text: String) {
+        let pasteText = text.hasSuffix(" ") ? text : text + " "
         textPaster.paste(
             pasteText,
             observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled,
@@ -1509,13 +1656,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    @objc private func copyHistoryEntry(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? UUID,
-              let entry = historyStore.entries.first(where: { $0.id == id }),
-              entry.hasText else { return }
+    private func copyToClipboard(_ text: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(entry.text, forType: .string)
+        pasteboard.setString(text, forType: .string)
     }
 
     @objc private func retranscribeHistoryEntry(_ sender: NSMenuItem) {
@@ -1570,6 +1714,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         pendingFinalizeWorkItem?.cancel()
         pendingFinalizeWorkItem = nil
+        // A cancelled dictation or retry leaves this set when the provider
+        // never calls back after disconnect(). Left over, onFinalized would
+        // drop this result and isRetranscribing would never clear, which
+        // blocks dictation until relaunch.
+        sessionDiscarded = false
 
         // Disconnect any prior socket before flipping the retranscribe flag so
         // onDisconnected does not treat this teardown as a failed re-transcribe.
@@ -1707,7 +1856,100 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         HotkeyManager.shared.onHotkeyTriggered = { [weak self] in
             self?.toggleRecording()
         }
+        HotkeyManager.shared.onActionTriggered = { [weak self] action in
+            self?.handleHotkeyAction(action)
+        }
         HotkeyManager.shared.registerHotkey()
+    }
+
+    /// Global `HotkeyAction` shortcuts. They fire in any app and in either
+    /// activation mode, so each one checks that the app is in a state where
+    /// the action makes sense and otherwise does nothing.
+    private func handleHotkeyAction(_ action: HotkeyAction) {
+        Debug.log("Hotkey action \(action.rawValue) isRecording=\(isRecording) isRetranscribing=\(isRetranscribing)")
+        switch action {
+        case .toggleDictation:
+            // Same path as the menu item and the pill; startRecording /
+            // stopRecording already guard re-transcribe, permissions and keys.
+            toggleRecording()
+        case .pasteLastTranscript:
+            pasteLastTranscriptFromHotkey()
+        case .copyLastTranscript:
+            guard let text = lastTranscriptForReuse() else { return hotkeyActionUnavailable() }
+            copyToClipboard(text)
+        case .retranscribeLast:
+            retranscribeLastFromHotkey()
+        case .toggleFloatingPill:
+            // The setter posts floatingPillVisibilityChanged, which shows or
+            // hides the pill.
+            SettingsStore.shared.showFloatingPill.toggle()
+        case .teachLastTranscript:
+            guard !lastTranscript.isEmpty else { return hotkeyActionUnavailable() }
+            openTeachDictionary()
+        case .openSettings:
+            openSettings()
+        }
+    }
+
+    /// The text "paste / copy last transcript" reuse: the newest history entry
+    /// with text — what was actually pasted, after replacements and
+    /// formatting — falling back to the raw last transcript when the session
+    /// was not saved (no audio captured).
+    private func lastTranscriptForReuse() -> String? {
+        if let entry = historyStore.entries.first(where: { $0.hasText }) {
+            return entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let raw = lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw.isEmpty ? nil : raw
+    }
+
+    private func pasteLastTranscriptFromHotkey() {
+        // Mid-session the dictation's own paste targets the same field; an
+        // extra paste would interleave with it.
+        guard !isRecording, !isRetranscribing else { return }
+        guard let text = lastTranscriptForReuse() else { return hotkeyActionUnavailable() }
+        performAfterModifiersReleased { [weak self] in
+            self?.pasteStoredTranscript(text)
+        }
+    }
+
+    private func retranscribeLastFromHotkey() {
+        // The overlay stays active while a stopped dictation is still
+        // finalizing; starting a retry then would cancel that finalize and
+        // lose the dictation.
+        guard !isRecording, !isRetranscribing, !subtitleOverlay.viewModel.isActive else {
+            return hotkeyActionUnavailable()
+        }
+        guard let entry = historyStore.entries.first(where: { historyStore.hasAudio(for: $0) }) else {
+            return hotkeyActionUnavailable()
+        }
+        startRetranscribe(entryID: entry.id)
+    }
+
+    /// Audible "nothing to do" for a global shortcut, which otherwise gives no
+    /// feedback at all. Silent while recording so the beep is not captured.
+    private func hotkeyActionUnavailable() {
+        guard !isRecording else { return }
+        NSSound.beep()
+    }
+
+    /// Carbon hotkeys fire on key-down, while the user still holds the
+    /// shortcut's modifiers. Pasting then can reach the target app as e.g.
+    /// ⌃⌥⌘V, so wait (briefly) until they are released.
+    private func performAfterModifiersReleased(
+        timeout: TimeInterval = 1.0,
+        _ work: @escaping () -> Void
+    ) {
+        let deadline = Date().addingTimeInterval(timeout)
+        func check() {
+            let held = NSEvent.modifierFlags.intersection([.command, .option, .control, .shift])
+            if held.isEmpty || Date() >= deadline {
+                work()
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { check() }
+        }
+        check()
     }
 
     /// Escape must be consumed via CGEvent tap — NSEvent monitors cannot swallow
@@ -1732,6 +1974,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func setupPressKeyMonitor() {
         PressKeyMonitor.shared.onKeyPressed = { [weak self] in
             guard SettingsStore.shared.activationMode == .pressToSpeak else { return }
+            // A shortcut recorder in Settings is capturing keys; holding the
+            // push key there is configuration, not dictation.
+            guard !HotkeyManager.shared.isSuspended else { return }
             self?.startRecording()
         }
 
@@ -1771,10 +2016,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.sttProvider.sendAudio(data)
         }
 
-        audioRecorder.onSpectrum = { [weak self] bands in
-            self?.subtitleOverlay.updateSpectrum(bands)
-        }
-
+        // Drives the overlay's gradient glow (the waveform bars are gone, so
+        // no per-band spectrum is computed any more).
         audioRecorder.onAudioLevel = { [weak self] level in
             self?.subtitleOverlay.updateLevel(level)
         }
@@ -1843,6 +2086,13 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Debug.log("startRecording() SKIPPED - re-transcribe in progress")
             return
         }
+        if let requested = finalizeRequestedAt,
+           subtitleOverlay.viewModel.isActive,
+           Date().timeIntervalSince(requested) < Self.finalizeGracePeriod {
+            Debug.log("startRecording() SKIPPED - previous dictation still finishing")
+            NSSound.beep()
+            return
+        }
 
         // Paste and press-to-speak both need Accessibility. After an ad-hoc
         // update macOS drops the grant and the hotkey appears dead.
@@ -1868,6 +2118,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         isRecording = true
         sessionDiscarded = false
+        finalizeRequestedAt = nil
         cancelConnectionRecovery()
         statusItem.button?.image = recordingIcon
         resetTranscriptSession()
@@ -1904,6 +2155,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let isRecovering = isConnectionRecoveryActive()
         isRecording = false
         sessionDiscarded = false
+        finalizeRequestedAt = Date()
         statusItem.button?.image = normalIcon
         rebuildMenu()
 
@@ -1923,13 +2175,16 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        // Small delay to let provider process last audio chunks before finalizing
+        // Audio already sent and the finalize share one ordered queue, and the
+        // audio gate closed above, so the only thing worth waiting for is a
+        // tap callback already in flight (one buffer, ~20 ms). This used to be
+        // 300 ms of dead time before every paste.
         let workItem = DispatchWorkItem { [weak self] in
-            Debug.log("Sending finalize after delay")
+            Debug.log("Sending finalize")
             self?.sttProvider.sendFinalize()
         }
         pendingFinalizeWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.finalizeGrace, execute: workItem)
     }
 
     /// Discard the current dictation without pasting (ESC).
@@ -2025,15 +2280,32 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if settingsWindow == nil {
             let hostingController = NSHostingController(rootView: SettingsView())
             let window = NSWindow(contentViewController: hostingController)
-            window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
-            window.titlebarAppearsTransparent = true
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            // Hidden, but still names the window for Mission Control,
+            // the Window menu and VoiceOver.
+            window.title = "Alir Settings"
             window.titleVisibility = .hidden
-            window.minSize = NSSize(width: 700, height: 520)
-            window.setContentSize(NSSize(width: 740, height: 600))
+            window.titlebarAppearsTransparent = true
+            // An empty unified toolbar gives the System Settings–height title
+            // bar, so the traffic lights sit level with SettingsView's own
+            // back/forward bar while the sidebar runs up underneath them.
+            window.toolbar = NSToolbar(identifier: "AlirSettingsToolbar")
+            window.toolbarStyle = .unified
+            window.titlebarSeparatorStyle = .none
+            window.minSize = NSSize(width: 760, height: 560)
+            window.setContentSize(NSSize(width: 860, height: 640))
             window.center()
-            window.setFrameAutosaveName("SettingsWindow")
+            // New name: frames saved for the old, smaller layout would
+            // otherwise restore below the new minimum size.
+            window.setFrameAutosaveName("SettingsWindow.v2")
             window.delegate = self
             settingsWindow = window
+            presentUtilityWindow(window)
+            // AppKit focuses the first key view (the sidebar search field)
+            // when a window first becomes key; open with nothing focused, as
+            // System Settings does. ⌘F still jumps to search.
+            DispatchQueue.main.async { window.makeFirstResponder(nil) }
+            return
         }
 
         presentUtilityWindow(settingsWindow)
@@ -2041,6 +2313,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func openTeachDictionary() {
         guard !lastTranscript.isEmpty else { return }
+
+        // Replace an open Teach window instead of orphaning it: its
+        // onSaved/onCancel close `teachWindow`, which would by then be the
+        // new window, leaving the old one stuck on screen.
+        teachWindow?.close()
 
         let transcript = lastTranscript
         let teachView = TeachDictionaryView(
@@ -2092,10 +2369,17 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // App menu
         let appMenu = NSMenu()
+        appMenu.addItem(NSMenuItem(
+            title: "About \(AppBrand.name)",
+            action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            keyEquivalent: ""
+        ))
+        appMenu.addItem(.separator())
         let settingsMenuItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsMenuItem.target = self
         appMenu.addItem(settingsMenuItem)
-        appMenu.addItem(NSMenuItem(title: "Quit Typester", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appMenu.addItem(.separator())
+        appMenu.addItem(NSMenuItem(title: "Quit \(AppBrand.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         let appMenuItem = NSMenuItem()
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)

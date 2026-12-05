@@ -126,6 +126,93 @@ final class AppUpdaterTests: XCTestCase {
         }
     }
 
+    // MARK: - Typester → Alir bundle rename
+
+    func testInstallDestinationMovesLegacyBundleToAlir() {
+        XCTAssertEqual(
+            AppUpdater.installDestination(for: URL(fileURLWithPath: "/Applications/Typester.app")).path,
+            "/Applications/Alir.app"
+        )
+        XCTAssertEqual(
+            AppUpdater.installDestination(for: URL(fileURLWithPath: "/Users/me/Applications/typester.app")).path,
+            "/Users/me/Applications/Alir.app"
+        )
+    }
+
+    func testInstallDestinationKeepsOtherNames() {
+        for path in ["/Applications/Alir.app", "/Applications/Typester Beta.app", "/Users/me/Apps/MyDictation.app"] {
+            XCTAssertEqual(AppUpdater.installDestination(for: URL(fileURLWithPath: path)).path, path)
+        }
+    }
+
+    func testOrderedAppCandidatesPrefersAlirThenLegacy() {
+        XCTAssertEqual(
+            AppUpdater.orderedAppCandidates(["Applications", "Zed.app", "Typester.app", "Install Alir.txt", "Alir.app", ".hidden.app"]),
+            ["Alir.app", "Typester.app", "Zed.app"]
+        )
+    }
+
+    private func makeAppFixture(named name: String, in dir: URL, version: String, identifier: String = "com.typester.app") -> URL {
+        let app = dir.appendingPathComponent(name, isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        try! FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        (["CFBundleIdentifier": identifier, "CFBundleShortVersionString": version] as NSDictionary)
+            .write(to: contents.appendingPathComponent("Info.plist"), atomically: true)
+        return app
+    }
+
+    private func makeTempDir() -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("legacy-\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    func testLegacySiblingIsRetiredWhenOlderOrEqual() {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let alir = makeAppFixture(named: "Alir.app", in: dir, version: "1.26.0")
+        let legacy = makeAppFixture(named: "Typester.app", in: dir, version: "1.25.16")
+
+        XCTAssertEqual(
+            LegacyBundleMigration.legacySiblingToRetire(
+                runningBundleURL: alir, runningVersion: "1.26.0", bundleIdentifier: "com.typester.app"
+            )?.standardizedFileURL,
+            legacy.standardizedFileURL
+        )
+    }
+
+    func testLegacySiblingIsKeptWhenNewerForeignOrRunningFromLegacyName() {
+        let dir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let alir = makeAppFixture(named: "Alir.app", in: dir, version: "1.26.0")
+        let legacy = makeAppFixture(named: "Typester.app", in: dir, version: "1.27.0")
+
+        // Newer legacy copy: leave it alone.
+        XCTAssertNil(LegacyBundleMigration.legacySiblingToRetire(
+            runningBundleURL: alir, runningVersion: "1.26.0", bundleIdentifier: "com.typester.app"
+        ))
+        // Running from the legacy name: nothing to retire.
+        XCTAssertNil(LegacyBundleMigration.legacySiblingToRetire(
+            runningBundleURL: legacy, runningVersion: "1.27.0", bundleIdentifier: "com.typester.app"
+        ))
+
+        // A different app that happens to be called Typester.app.
+        try? FileManager.default.removeItem(at: legacy)
+        _ = makeAppFixture(named: "Typester.app", in: dir, version: "0.1", identifier: "com.example.other")
+        XCTAssertNil(LegacyBundleMigration.legacySiblingToRetire(
+            runningBundleURL: alir, runningVersion: "1.26.0", bundleIdentifier: "com.typester.app"
+        ))
+    }
+
+    func testLegacySiblingIgnoresDiskImages() {
+        XCTAssertNil(LegacyBundleMigration.legacySiblingToRetire(
+            runningBundleURL: URL(fileURLWithPath: "/Volumes/Alir/Alir.app"),
+            runningVersion: "1.26.0",
+            bundleIdentifier: "com.typester.app"
+        ))
+    }
+
     // MARK: - auto-check throttle
 
     func testShouldAutoCheckWithoutPreviousCheck() {

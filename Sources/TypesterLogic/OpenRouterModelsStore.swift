@@ -4,8 +4,8 @@ import Foundation
 public enum OpenRouterAPI {
     public static let baseURL = URL(string: "https://openrouter.ai/api/v1")!
     public static let defaultModelID = "openai/whisper-large-v3"
-    public static let appReferer = "https://github.com/nickustinov/typester-macos"
-    public static let appTitle = "Typester"
+    public static let appReferer = "https://github.com/ahmadghaisanfad2/alir"
+    public static let appTitle = AppBrand.name
     public static let modelsCacheTTL: TimeInterval = 6 * 60 * 60
 
     public static var modelsURL: URL {

@@ -99,8 +99,13 @@ public struct GitHubReleaseInfo: Equatable {
                     continue
                 }
                 dmgURL = url
-                // Prefer Typester-*.dmg when multiple DMGs exist
-                if name.lowercased().hasPrefix("typester") {
+                // Prefer the app's own DMG (Alir-*.dmg, or Typester-*.dmg from
+                // before the rename) when a release carries several.
+                // Clients up to 1.25.x only know the "typester" prefix and
+                // otherwise take the last DMG, so releases must ship exactly
+                // one DMG for those clients to pick the right one.
+                let lowered = name.lowercased()
+                if lowered.hasPrefix("alir") || lowered.hasPrefix("typester") {
                     break
                 }
             }
@@ -129,7 +134,7 @@ public final class UpdateChecker {
 
     public func checkForUpdates(completion: @escaping (UpdateCheckOutcome) -> Void) {
         var request = URLRequest(url: releasesURL)
-        request.setValue("Typester/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("\(AppBrand.name)/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 20
 
@@ -216,7 +221,7 @@ public final class UpdateChecker {
             do {
                 let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
                     ?? FileManager.default.temporaryDirectory
-                let filename = url.lastPathComponent.isEmpty ? "Typester-update.dmg" : url.lastPathComponent
+                let filename = url.lastPathComponent.isEmpty ? "\(AppBrand.name)-update.dmg" : url.lastPathComponent
                 var destination = downloads.appendingPathComponent(filename)
 
                 if FileManager.default.fileExists(atPath: destination.path) {

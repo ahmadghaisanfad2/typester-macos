@@ -1,46 +1,75 @@
 import AppKit
 import SwiftUI
+import TypesterCore
 
 /// A draggable app-bundle tile for granting Accessibility permission.
 ///
-/// Dropping the tile on Privacy & Security → Accessibility adds Typester
-/// directly, so the user never has to hunt for the app with the plus button.
+/// Dropping the tile on Privacy & Security → Accessibility adds Alir and
+/// switches it on, so the user never has to hunt for the app with the plus
+/// button.
 struct DraggableAppIconTile: View {
+    /// Edge length of the tile.
+    var size: CGFloat = 46
+    /// Marching dashed outline that invites a drag (the prominent onboarding tile).
+    var invitesDrag = false
+
+    @State private var hovering = false
+    @State private var dashPhase: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Real `.app` bundles can be dropped onto System Settings. A `swift run`
     /// binary has no bundle URL worth dragging.
     private var appBundleURL: URL? {
-        let url = Bundle.main.bundleURL
-        guard url.pathExtension == "app" else { return nil }
-        return url
+        AlirAppIcon.runsFromAppBundle ? Bundle.main.bundleURL : nil
     }
+
+    private var radius: CGFloat { size * 0.24 }
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Codex.charcoal)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Codex.surface)
+                .shadow(color: .black.opacity(hovering ? 0.16 : 0.08), radius: hovering ? 10 : 5, y: hovering ? 4 : 2)
 
-            if appBundleURL != nil {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 36, height: 36)
+            if invitesDrag {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(
+                        Codex.accent.opacity(0.7),
+                        style: StrokeStyle(lineWidth: 1.4, dash: [5, 4], dashPhase: dashPhase)
+                    )
+                    .padding(1)
             } else {
-                Image(systemName: "waveform")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Codex.mist)
+                HairlineBorder(cornerRadius: radius, color: Codex.cardBorder)
             }
+
+            Image(nsImage: AlirAppIcon.image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size * 0.78, height: size * 0.78)
+                .opacity(appBundleURL == nil ? 0.55 : 1)
         }
-        .frame(width: 46, height: 46)
-        .overlay(HairlineBorder(cornerRadius: 10, color: Color(hex: 0x33363D)))
-        .opacity(appBundleURL == nil ? 0.5 : 1)
+        .frame(width: size, height: size)
+        .scaleEffect(hovering && appBundleURL != nil ? 1.04 : 1)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hovering)
         .overlay {
             if let appBundleURL {
                 AppBundleDragSource(bundleURL: appBundleURL)
             } else {
                 Color.clear
                     .contentShape(Rectangle())
-                    .help("Install Typester.app to drag it into Accessibility")
+                    .help("Install \(AppBrand.bundleFileName) to drag it into Accessibility")
             }
         }
+        .onHover { hovering = $0 }
+        .onAppear {
+            guard invitesDrag, !reduceMotion, OnboardingDebug.frozenAnimationTime == nil else { return }
+            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+                dashPhase = -18
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(AppBrand.name) app icon")
+        .accessibilityHint("Drag into the Accessibility list in System Settings to allow \(AppBrand.name).")
     }
 }
 
@@ -73,6 +102,10 @@ private final class AppBundleDragSourceView: NSView, NSPasteboardItemDataProvide
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .openHand)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -110,7 +143,7 @@ private final class AppBundleDragSourceView: NSView, NSPasteboardItemDataProvide
 
     private var dragImage: NSImage {
         let icon = NSWorkspace.shared.icon(forFile: bundleURL.path)
-        icon.size = NSSize(width: 46, height: 46)
+        icon.size = bounds.size == .zero ? NSSize(width: 46, height: 46) : bounds.size
         return icon
     }
 }

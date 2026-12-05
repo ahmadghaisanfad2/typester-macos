@@ -154,16 +154,13 @@ final class PillAnchorPolicyTests: XCTestCase {
 final class PillActionsLayoutTests: XCTestCase {
     private let size = CGSize(width: 356, height: 40)
 
-    func testRectsFillTheCapsuleWithEvenInsets() {
+    func testRectsAreACentredEqualPairWithEvenInsets() {
         let rects = PillActionsLayout.actionRects(in: size)
 
-        XCTAssertEqual(rects.stop.minX, PillActionsLayout.horizontalInset, accuracy: 0.001)
+        // Centred: the same margin on both sides, never less than the inset.
+        XCTAssertEqual(rects.stop.minX, size.width - rects.cancel.maxX, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(rects.stop.minX, PillActionsLayout.horizontalInset - 0.001)
         XCTAssertEqual(rects.stop.minY, PillActionsLayout.verticalInset, accuracy: 0.001)
-        XCTAssertEqual(
-            size.width - rects.cancel.maxX,
-            PillActionsLayout.horizontalInset,
-            accuracy: 0.001
-        )
         XCTAssertEqual(
             size.height - rects.stop.maxY,
             PillActionsLayout.verticalInset,
@@ -171,6 +168,19 @@ final class PillActionsLayoutTests: XCTestCase {
         )
         XCTAssertEqual(rects.stop.width, rects.cancel.width, accuracy: 0.001)
         XCTAssertEqual(rects.stop.height, rects.cancel.height, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(rects.stop.width, PillActionsLayout.maxButtonWidth + 0.001)
+    }
+
+    func testNarrowCapsuleFillsWidthWithInsets() {
+        let narrow = CGSize(width: 160, height: 40)
+        let rects = PillActionsLayout.actionRects(in: narrow)
+
+        XCTAssertEqual(rects.stop.minX, PillActionsLayout.horizontalInset, accuracy: 0.001)
+        XCTAssertEqual(
+            narrow.width - rects.cancel.maxX,
+            PillActionsLayout.horizontalInset,
+            accuracy: 0.001
+        )
     }
 
     func testActionsDoNotOverlapAndStayInsideTheCapsule() {

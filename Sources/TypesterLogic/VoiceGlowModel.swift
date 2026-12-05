@@ -114,6 +114,10 @@ public struct VoiceGlowFrame: Equatable, Sendable {
 public final class VoiceGlowDriver {
     public private(set) var smoothed: Float = 0
     public var config: VoiceGlowConfig
+    private var lastTime: TimeInterval?
+
+    /// `attack` / `release` are tuned as per-frame factors at this rate.
+    private static let referenceFrameRate: Double = 60
 
     public init(config: VoiceGlowConfig = .default) {
         self.config = config
@@ -122,6 +126,22 @@ public final class VoiceGlowDriver {
     /// Drop envelope state so a new dictation session does not inherit bloom.
     public func reset() {
         smoothed = 0
+        lastTime = nil
+    }
+
+    /// Converts a per-reference-frame smoothing factor into the factor for the
+    /// real elapsed time, so the envelope feels identical on 60 Hz, 120 Hz
+    /// ProMotion and variable-rate displays (and when frames are dropped).
+    private func alpha(_ perFrame: Float, dt: TimeInterval) -> Float {
+        let frames = dt * Self.referenceFrameRate
+        return 1 - Float(pow(Double(1 - min(1, max(0, perFrame))), frames))
+    }
+
+    private func elapsed(since time: TimeInterval) -> TimeInterval {
+        defer { lastTime = time }
+        guard let lastTime else { return 1 / Self.referenceFrameRate }
+        // Clamp: a paused TimelineView or a stall must not jump the envelope.
+        return min(max(time - lastTime, 0), 0.1)
     }
 
     /// Advance one frame. `time` is any monotonic seconds clock (used for beam travel).
@@ -133,12 +153,14 @@ public final class VoiceGlowDriver {
     ) -> VoiceGlowFrame {
         guard active else {
             smoothed = 0
+            lastTime = nil
             return .inactive
         }
+        let dt = elapsed(since: time)
 
         if processing {
             let target = config.processingLevel
-            let alpha = target > smoothed ? config.attack : config.release
+            let alpha = alpha(target > smoothed ? config.attack : config.release, dt: dt)
             smoothed += (target - smoothed) * alpha
             smoothed = min(1, max(0, smoothed))
             let period = max(0.2, config.beamPeriod)
@@ -149,7 +171,7 @@ public final class VoiceGlowDriver {
 
         let gated = rawLevel < config.threshold ? 0 : min(1, max(0, rawLevel))
         let target = max(config.idle, gated)
-        let alpha = target > smoothed ? config.attack : config.release
+        let alpha = alpha(target > smoothed ? config.attack : config.release, dt: dt)
         smoothed += (target - smoothed) * alpha
         smoothed = min(1, max(0, smoothed))
 
@@ -237,8 +259,8 @@ public struct VoiceBorderBeamSampler: Equatable, Sendable {
 
 /// Main-thread holder for the newest mic level + overlay activity flags.
 ///
-/// Mirrors `SpectrumTargetBox`: writes are cheap; UI samples on TimelineView
-/// without `@Published` 60 Hz storms.
+/// Writes are cheap; the UI samples it from a TimelineView, so mic levels never
+/// go through `@Published` (no 60 Hz SwiftUI invalidation storm).
 public final class VoiceGlowTargetBox {
     private let lock = NSLock()
     private var _rawLevel: Float = 0

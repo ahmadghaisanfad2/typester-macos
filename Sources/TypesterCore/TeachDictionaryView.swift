@@ -20,7 +20,7 @@ struct TeachDictionaryView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Codex.text)
 
-                Text("Select the wrong word in the transcript (or type it), then enter the correct spelling. Typester replaces it before pasting and sends the correct term to Soniox.")
+                Text("Select the wrong word in the transcript (or type it), then enter the correct spelling. Alir replaces it before pasting and sends the correct term to Soniox.")
                     .font(.system(size: 12))
                     .foregroundStyle(Codex.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

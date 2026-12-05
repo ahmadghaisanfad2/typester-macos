@@ -119,6 +119,10 @@ final class LearningHUD {
 
 private struct LearningHUDView: View {
     let text: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Same capsule language as the dictation HUD, so both follow the theme.
+    private var palette: HUDPalette { HUDPalette(isDark: colorScheme == .dark) }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -128,16 +132,16 @@ private struct LearningHUDView: View {
 
             Text(text)
                 .font(.mono(11, .medium))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(palette.primaryText)
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(
-            Capsule()
-                .fill(Color.black.opacity(0.82))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                .shadow(color: .black.opacity(0.30), radius: 12, y: 4)
+            Capsule(style: .continuous)
+                .fill(palette.shellGradient)
+                .overlay(Capsule(style: .continuous).strokeBorder(palette.rimGradient, lineWidth: 1))
+                .shadow(color: palette.ambientShadow, radius: 12, y: 4)
         )
         .fixedSize()
     }

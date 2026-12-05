@@ -1,20 +1,38 @@
 import SwiftUI
 import TypesterCore
 
-/// Libraries.dev Voice + Border beam, drawn as a **masked in-capsule background**.
+/// The HUD's colorful voice gradient, drawn as a **masked in-capsule background**.
 ///
-/// Recording: full-interior colorful ambient + bottom Voice bloom — no dark
-/// plate left behind labels or the waveform.
-/// Transcribing: colorful Border beam rides the **capsule edges**; interior
-/// stays a soft wash so content is not sitting on black.
+/// Recording: colour rises from the capsule's bottom centre — blue, violet,
+/// pink, a touch of orange — and fades out toward the sides and top. It climbs
+/// higher as you speak louder, so the gradient *is* the level meter.
+/// Transcribing: a calmer bloom plus a colorful beam riding the capsule edge.
+///
+/// The body is a plain near-white (light) or deep ink (dark) so the caption
+/// reads cleanly above the glow.
 struct VoiceGlowBeamView: View {
     var frame: VoiceGlowFrame
+    /// Seconds, for the gentle sway and breathing of the bloom.
+    var time: TimeInterval = 0
     var palette: VoiceGlowPalette = .colorful
-    var config: VoiceGlowConfig = .default
-    /// Relative reach into the capsule (0…1 of view height at full voice).
-    var reachFraction: CGFloat = 0.72
     /// Border-beam thickness scale when processing.
     var beamStrength: CGFloat = 1.0
+    var isDark: Bool = true
+
+    /// Lowest bloom strength while the glow is active, so a silent pause
+    /// still reads as "listening".
+    static let ambientFloor: CGFloat = 0.62
+
+    /// Body color under the glow. Also used for the capsule shell while the
+    /// glow is shown, so no differently coloured edge can peek out at the
+    /// anti-aliased clip.
+    static func baseColor(isDark: Bool) -> Color {
+        isDark ? Color(hex: 0x16141F) : Color(hex: 0xFCFBFF)
+    }
+
+    /// The bright beam head: white on dark; the palette's own blue on light,
+    /// where white would vanish.
+    private var headHex: UInt32 { isDark ? palette.core : palette.mid }
 
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
@@ -22,29 +40,23 @@ struct VoiceGlowBeamView: View {
         Canvas { context, size in
             guard size.width > 4, size.height > 4 else { return }
 
-            // Opaque capsule body first — this IS the pill interior whenever
-            // the glow layer is mounted (recording / transcribing). There is
-            // no SoftShadow plate behind the waveform or app name.
             context.fill(
                 Path(CGRect(origin: .zero, size: size)),
-                with: .color(Color(hex: 0x0B0C10))
+                with: .color(Self.baseColor(isDark: isDark))
             )
-
-            guard frame.intensity > 0.01 else { return }
 
             let intensity = CGFloat(min(1, frame.intensity))
             let level = CGFloat(min(1, frame.level))
             let isBeam = frame.beamPhase != nil && !accessibilityReduceMotion
             let phase = CGFloat(frame.beamPhase ?? 0.5)
+            let drift = accessibilityReduceMotion ? 0 : time
 
-            // Colorful ambient across the entire interior so content never
-            // appears to sit on a separate thin black layer.
-            drawFullInteriorAmbient(
+            drawBottomBloom(
                 context: context,
                 size: size,
-                intensity: intensity,
-                level: level,
-                emphasizeBottom: !isBeam
+                strength: max(intensity, Self.ambientFloor),
+                level: isBeam ? 0.25 : level,
+                time: drift
             )
 
             if isBeam {
@@ -52,20 +64,7 @@ struct VoiceGlowBeamView: View {
                     context: context,
                     size: size,
                     phase: Float(phase),
-                    intensity: intensity
-                )
-            } else {
-                let maxReach = size.height * reachFraction * CGFloat(max(0.25, config.reach))
-                let spread = CGFloat(max(0.25, config.spread))
-                let reach = maxReach * (0.28 + 0.72 * level)
-                drawVoiceBloom(
-                    context: context,
-                    size: size,
-                    edgeY: size.height,
-                    level: level,
-                    intensity: intensity,
-                    spread: spread,
-                    reach: reach
+                    intensity: max(intensity, Self.ambientFloor)
                 )
             }
         }
@@ -73,108 +72,106 @@ struct VoiceGlowBeamView: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: - Full interior ambient (kills the black plate look)
+    // MARK: - Bottom bloom
 
-    private func drawFullInteriorAmbient(
+    /// One soft colour lobe of the bloom, placed relative to the capsule's
+    /// bottom centre.
+    private struct Lobe {
+        let hex: UInt32
+        /// Horizontal offset from the centre, as a fraction of the width.
+        let dx: CGFloat
+        /// Horizontal radius, as a fraction of the width (capped for wide capsules).
+        let spread: CGFloat
+        /// Height relative to the bloom's current rise.
+        let height: CGFloat
+        let speed: Double
+        let offset: Double
+    }
+
+    /// Blue on the left through violet and pink to a touch of orange on the
+    /// right, all hugging the bottom centre.
+    private static let lobes: [Lobe] = [
+        Lobe(hex: 0x5B8CFF, dx: -0.17, spread: 0.20, height: 0.78, speed: 0.9, offset: 0.0),
+        Lobe(hex: 0x7C5CFF, dx: -0.06, spread: 0.22, height: 0.98, speed: 0.7, offset: 1.9),
+        Lobe(hex: 0xC45CFF, dx: 0.03, spread: 0.20, height: 1.0, speed: 0.8, offset: 3.3),
+        Lobe(hex: 0xFF6B9D, dx: 0.13, spread: 0.20, height: 0.82, speed: 0.65, offset: 4.6),
+        Lobe(hex: 0xFFB86B, dx: 0.23, spread: 0.14, height: 0.58, speed: 1.0, offset: 5.8)
+    ]
+
+    /// Hues the edge beam cycles through while transcribing.
+    static var beamHexes: [UInt32] { lobes.map(\.hex) }
+
+    /// Colour rises from the bottom centre and fades out toward the sides and
+    /// the top; the louder you speak, the higher it climbs. The rest of the
+    /// capsule stays its plain body colour.
+    private func drawBottomBloom(
         context: GraphicsContext,
         size: CGSize,
-        intensity: CGFloat,
+        strength: CGFloat,
         level: CGFloat,
-        emphasizeBottom: Bool
+        time: TimeInterval
     ) {
-        let lobes = palette.lobes.isEmpty ? [palette.mid, palette.below, palette.above] : palette.lobes
-        // Strong enough that the content row is on color, not on the dark base.
-        let base = intensity * (0.48 + 0.28 * level)
+        let peak: CGFloat = isDark ? 0.95 : 0.88
+        let breath = CGFloat(0.5 + 0.5 * sin(time * 1.7))
+        // Fraction of the capsule height the colour reaches.
+        let rise = 0.95 + 0.9 * level + 0.08 * breath
+        let reachY = size.height * rise
+        // Keep the bloom a bottom-centre glow even on a very wide capsule.
+        let widthBasis = min(size.width, size.height * 16)
+        let alpha = peak * strength
 
-        // Horizontal multi-lobe wash across the entire capsule.
-        let horizontal = lobes.enumerated().map { index, hex -> Color in
-            let t = lobes.count <= 1 ? 0.5 : CGFloat(index) / CGFloat(lobes.count - 1)
-            let center = 1 - abs(t - 0.5) * 2
-            return Color(hex: hex).opacity(Double(base * (0.55 + 0.45 * center)))
+        for lobe in Self.lobes {
+            let wobble = CGFloat(sin(time * lobe.speed + lobe.offset))
+            let centerX = size.width / 2 + widthBasis * (lobe.dx + 0.025 * wobble)
+            let radiusY = max(1, reachY * lobe.height)
+            let radiusX = max(1, widthBasis * lobe.spread * (1.0 + 0.35 * level))
+            fillEllipticalGlow(
+                context: context,
+                center: CGPoint(x: centerX, y: size.height + radiusY * 0.12),
+                radiusX: radiusX,
+                radiusY: radiusY,
+                color: Color(hex: lobe.hex),
+                alpha: alpha
+            )
         }
-        context.fill(
-            Path(CGRect(origin: .zero, size: size)),
-            with: .linearGradient(
-                Gradient(colors: horizontal),
-                startPoint: CGPoint(x: 0, y: size.height * 0.55),
-                endPoint: CGPoint(x: size.width, y: size.height * 0.55)
-            )
-        )
 
-        // Vertical lift — stronger at the bottom when recording (Voice).
-        let liftOpacity = intensity * (emphasizeBottom ? (0.22 + 0.28 * level) : 0.14)
-        context.fill(
-            Path(CGRect(origin: .zero, size: size)),
-            with: .linearGradient(
-                Gradient(stops: [
-                    .init(color: Color(hex: palette.above).opacity(Double(liftOpacity * 0.35)), location: 0),
-                    .init(color: Color(hex: palette.mid).opacity(Double(liftOpacity * 0.7)), location: 0.45),
-                    .init(color: Color(hex: palette.below).opacity(Double(liftOpacity)), location: 1)
-                ]),
-                startPoint: CGPoint(x: size.width / 2, y: 0),
-                endPoint: CGPoint(x: size.width / 2, y: size.height)
-            )
+        // Bright core right at the bottom centre that pulses with the voice.
+        let coreHex: UInt32 = isDark ? palette.core : 0xFFFFFF
+        fillEllipticalGlow(
+            context: context,
+            center: CGPoint(x: size.width / 2, y: size.height + 2),
+            radiusX: widthBasis * 0.13 * (0.7 + 0.5 * level),
+            radiusY: max(1, size.height * (0.32 + 0.35 * level)),
+            color: Color(hex: coreHex),
+            alpha: (isDark ? 0.55 : 0.7) * strength * (0.35 + 0.65 * level)
         )
     }
 
-    // MARK: - Voice bloom (recording, bottom emphasis)
-
-    private func drawVoiceBloom(
+    /// A radial glow squashed into an ellipse: full colour at the centre,
+    /// fading smoothly to nothing at the rim.
+    private func fillEllipticalGlow(
         context: GraphicsContext,
-        size: CGSize,
-        edgeY: CGFloat,
-        level: CGFloat,
-        intensity: CGFloat,
-        spread: CGFloat,
-        reach: CGFloat
+        center: CGPoint,
+        radiusX: CGFloat,
+        radiusY: CGFloat,
+        color: Color,
+        alpha: CGFloat
     ) {
-        let lobes = palette.lobes.isEmpty ? [palette.mid] : palette.lobes
-        let count = lobes.count
-
-        for (index, hex) in lobes.enumerated() {
-            let t = count == 1 ? 0.5 : CGFloat(index) / CGFloat(count - 1)
-            let centerWeight = 1 - abs(t - 0.5) * 2
-            let x = size.width * (0.5 + (t - 0.5) * spread)
-            let lobeRadius = reach * (0.55 + 0.55 * centerWeight) * (0.45 + 0.55 * level)
-            let opacity = intensity * (0.28 + 0.45 * centerWeight) * (0.4 + 0.6 * level)
-            let color = Color(hex: hex).opacity(Double(min(0.9, opacity)))
-
-            let rect = CGRect(
-                x: x - lobeRadius * 1.25,
-                y: edgeY - lobeRadius * 1.1,
-                width: lobeRadius * 2.5,
-                height: lobeRadius * 1.6
-            )
-            context.fill(
-                Path(ellipseIn: rect),
-                with: .radialGradient(
-                    Gradient(colors: [color, color.opacity(0)]),
-                    center: CGPoint(x: x, y: edgeY - lobeRadius * 0.15),
-                    startRadius: 0,
-                    endRadius: max(1, lobeRadius * 1.15)
-                )
-            )
-        }
-
-        let coreOpacity = intensity * (0.22 + 0.45 * level)
-        let coreWidth = size.width * min(0.92, spread + 0.2)
-        let coreRect = CGRect(
-            x: (size.width - coreWidth) / 2,
-            y: edgeY - reach * 0.42,
-            width: coreWidth,
-            height: reach * 0.55
-        )
-        context.fill(
-            Path(ellipseIn: coreRect),
+        var ctx = context
+        ctx.translateBy(x: center.x, y: center.y)
+        ctx.scaleBy(x: radiusX / radiusY, y: 1)
+        let r = radiusY
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)),
             with: .radialGradient(
-                Gradient(colors: [
-                    Color(hex: palette.core).opacity(Double(min(0.85, coreOpacity))),
-                    Color(hex: palette.above).opacity(Double(coreOpacity * 0.4)),
-                    Color(hex: palette.core).opacity(0)
+                Gradient(stops: [
+                    .init(color: color.opacity(Double(alpha)), location: 0),
+                    .init(color: color.opacity(Double(alpha * 0.75)), location: 0.45),
+                    .init(color: color.opacity(0), location: 1)
                 ]),
-                center: CGPoint(x: coreRect.midX, y: edgeY - 2),
+                center: .zero,
                 startRadius: 0,
-                endRadius: max(1, coreRect.width * 0.5)
+                endRadius: r
             )
         )
     }
@@ -200,7 +197,9 @@ struct VoiceGlowBeamView: View {
         )
         let path = Path(roundedRect: edgeRect, cornerRadius: CGFloat(sampler.radius), style: .continuous)
 
-        let lobes = palette.lobes.isEmpty ? [palette.mid, palette.above, palette.below, palette.core] : palette.lobes
+        // The bloom's own five hues; the palette's mint and lime looked foreign
+        // on the edge.
+        let lobes = Self.beamHexes
         let railAlpha = intensity * 0.55 * CGFloat(max(0.5, beamStrength))
 
         // Continuous colorful rail along the entire edge.
@@ -259,7 +258,7 @@ struct VoiceGlowBeamView: View {
         }
 
         if let head = samples.last {
-            let headColor = Color(hex: palette.core).opacity(Double(min(1, intensity * beamStrength)))
+            let headColor = Color(hex: headHex).opacity(Double(min(1, intensity * beamStrength)))
             let r = bloom * 0.4
             let center = CGPoint(x: CGFloat(head.x), y: CGFloat(head.y))
             context.fill(
@@ -281,21 +280,23 @@ extension VoiceGlowBeamView {
     /// Glow that fills the parent capsule and is clipped by it (no outer bleed).
     static func capsuleBackground(
         frame: VoiceGlowFrame,
+        time: TimeInterval,
         palette: VoiceGlowPalette = .colorful,
-        reachFraction: CGFloat = 0.72,
+        isDark: Bool = true,
         reduceMotion: Bool
     ) -> some View {
         var adjusted = frame
         if reduceMotion, frame.beamPhase != nil {
-            // Steady edge energy, no travel.
+            // Steady colour, no travelling beam.
             adjusted.beamPhase = nil
             adjusted.level = max(adjusted.level, VoiceGlowConfig.default.processingLevel)
             adjusted.intensity = max(adjusted.intensity, 0.45)
         }
         return VoiceGlowBeamView(
             frame: adjusted,
+            time: time,
             palette: palette,
-            reachFraction: reachFraction
+            isDark: isDark
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Typester</string>
+    <string>Alir</string>
     <key>CFBundleDisplayName</key>
-    <string>Typester</string>
+    <string>Alir</string>
     <key>CFBundleIdentifier</key>
     <string>com.typester.app</string>
     <key>CFBundleVersion</key>
-    <string>1.22.4</string>
+    <string>1.26.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.22.4</string>
+    <string>1.26.0</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>
@@ -23,7 +23,7 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Typester needs microphone access to transcribe your speech to text.</string>
+    <string>Alir needs microphone access to transcribe your speech to text.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

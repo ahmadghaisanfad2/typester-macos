@@ -60,11 +60,7 @@ public class AudioRecorder {
     public var onAudioBuffer: ((Data) -> Void)?
     /// Normalized mic level in 0...1, called on the main queue (~60 Hz).
     public var onAudioLevel: ((Float) -> Void)?
-    /// Log-spaced speech band levels in 0...1, called on the main queue (~60 Hz).
-    public var onSpectrum: (([Float]) -> Void)?
     public var onError: ((String) -> Void)?
-
-    private let spectrumAnalyzer = SpectrumAnalyzer()
 
     /// Upper bound for one synchronous CoreAudio/HAL round trip. Misbehaving
     /// audio devices can make these calls livelock; the watchdog abandons the
@@ -260,7 +256,7 @@ public class AudioRecorder {
                 return
             }
             guard granted else {
-                self.onError?("Typester doesn't have microphone access. Allow it in System Settings → Privacy & Security → Microphone.")
+                self.onError?("\(AppBrand.name) doesn't have microphone access. Allow it in System Settings → Privacy & Security → Microphone.")
                 return
             }
             self.setupAndStart()
@@ -326,7 +322,7 @@ public class AudioRecorder {
             self.hasInputTap = false
             guard self.lifecycle.isStarting else { return }
             self.lifecycle.failStarting()
-            self.onError?("The microphone is not responding. An audio device is blocking CoreAudio — try again, or quit and reopen Typester if this persists.")
+            self.onError?("The microphone is not responding. An audio device is blocking CoreAudio — try again, or quit and reopen \(AppBrand.name) if this persists.")
         } discardLate: { outcome in
             guard case .started(let engine, let inputNode) = outcome else { return }
             inputNode.removeTap(onBus: 0)
@@ -408,7 +404,6 @@ public class AudioRecorder {
 
         // Clear any tap left behind by an interrupted previous session.
         inputNode.removeTap(onBus: 0)
-        spectrumAnalyzer.reset()
         silenceDetector.reset()
         // Touched only on the audio render thread.
         var converter = initialConverter
@@ -567,36 +562,27 @@ public class AudioRecorder {
         hasInputTap = false
         tappedInputNode = nil
         lastLevelEmit = 0
-        spectrumAnalyzer.reset()
         if let engineConfigObserver {
             NotificationCenter.default.removeObserver(engineConfigObserver)
             self.engineConfigObserver = nil
         }
         audioEngine = nil
         onAudioLevel?(0)
-        onSpectrum?(Array(repeating: 0, count: spectrumAnalyzer.bandCount))
     }
 
     // MARK: - Analysis
 
     private func emitAnalysis(from buffer: AVAudioPCMBuffer) {
-        guard onAudioLevel != nil || onSpectrum != nil else { return }
+        guard onAudioLevel != nil else { return }
 
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastLevelEmit >= 1.0 / 60.0 else { return }
         lastLevelEmit = now
 
         let level = Self.normalizedLevel(from: buffer)
-        if onSpectrum != nil, let floatData = buffer.floatChannelData?[0] {
-            spectrumAnalyzer.appendSamples(floatData, count: Int(buffer.frameLength))
-        }
-        let bands = onSpectrum != nil
-            ? spectrumAnalyzer.bandLevels(sampleRate: Float(buffer.format.sampleRate))
-            : []
 
         DispatchQueue.main.async { [weak self] in
             self?.onAudioLevel?(level)
-            self?.onSpectrum?(bands)
         }
     }
 

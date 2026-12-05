@@ -2,10 +2,20 @@
 set -e
 
 # Configuration
-APP_NAME="Typester"
+# APP_NAME is the user-facing product name: the .app bundle, DMG and volume.
+# The app was called Typester until 1.26. Everything macOS and existing installs
+# key on keeps the old name on purpose, or upgrades would lose Accessibility /
+# Microphone grants, Keychain API keys, settings, or self-update:
+#   BUNDLE_ID       com.typester.app (TCC, Keychain, UserDefaults, updater check)
+#   EXECUTABLE_NAME Typester (Contents/MacOS binary; not part of the signature's
+#                   designated requirement, but crash logs, `killall Typester`
+#                   and older tooling expect it, so there is no reason to move it)
+#   STABLE_IDENTITY "Typester Developer" (see the signing section below)
+APP_NAME="Alir"
+EXECUTABLE_NAME="Typester"
 BUNDLE_ID="com.typester.app"
 TEAM_ID="R892A93W42"
-VERSION="1.25.16"
+VERSION="1.26.0"
 
 # Paths
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -44,7 +54,7 @@ lipo -info "$UNIVERSAL_BIN" || true
 echo "==> Creating app bundle..."
 # Wipe previous output but KEEP dist/signing (stable signing key backups).
 rm -rf "$DMG_STAGING"
-rm -f "$PROJECT_DIR"/dist/Typester-*.dmg
+rm -f "$PROJECT_DIR"/dist/Typester-*.dmg "$PROJECT_DIR"/dist/$APP_NAME-*.dmg
 mkdir -p "$DMG_STAGING"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
@@ -52,12 +62,18 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 # Create Applications symlink for drag-and-drop install
 ln -s /Applications "$DMG_STAGING/Applications"
 
+# Gatekeeper help for this unsigned/un-notarized build, shown next to the app.
+cp "$PROJECT_DIR/scripts/dmg/Install Alir.txt" "$DMG_STAGING/Install $APP_NAME.txt"
+
 # Copy binary
-cp "$UNIVERSAL_BIN" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+cp "$UNIVERSAL_BIN" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 
 # Copy icons and dictation feedback sounds
 cp "Assets/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
 cp "Assets/MenuBarIcon.png" "$APP_BUNDLE/Contents/Resources/"
+cp "Assets/MenuBarIcon@2x.png" "$APP_BUNDLE/Contents/Resources/"
+# Donation QR code shown in Settings (loaded via AssetLoader).
+cp "Assets/donate-qris.png" "$APP_BUNDLE/Contents/Resources/"
 cp "Assets/dictation-start.wav" "$APP_BUNDLE/Contents/Resources/"
 cp "Assets/dictation-stop.wav" "$APP_BUNDLE/Contents/Resources/"
 
@@ -70,7 +86,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleExecutable</key>
-    <string>$APP_NAME</string>
+    <string>$EXECUTABLE_NAME</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
@@ -78,6 +94,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
+    <string>$APP_NAME</string>
+    <key>CFBundleDisplayName</key>
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
@@ -92,7 +110,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Typester needs microphone access to transcribe your speech to text.</string>
+    <string>$APP_NAME needs microphone access to transcribe your speech to text.</string>
 </dict>
 </plist>
 EOF
@@ -106,6 +124,11 @@ ENTITLEMENTS="$PROJECT_DIR/Sources/typester.entitlements"
 # The stable identity keeps the code signature's designated requirement identical
 # across builds, so macOS TCC (Accessibility, Microphone) survives app updates.
 # CI imports the same identity via scripts/ci-setup-signing.sh into TYPESTER_CI_SIGNING_KEYCHAIN.
+#
+# Keep the name "Typester Developer" after the rename to Alir. The designated
+# requirement pins this certificate; a new identity (any new name means a new
+# certificate) is a different app to macOS, which then drops every user's
+# Accessibility grant and Keychain "Always Allow" on update.
 STABLE_IDENTITY="Typester Developer"
 SIGNING_KEYCHAIN="${TYPESTER_CI_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/typester-signing.keychain-db}"
 KEYCHAIN_PASS_FILE="$PROJECT_DIR/dist/signing/keychain.passphrase"
@@ -175,7 +198,8 @@ elif [[ "$SIGNING_MODE" == "stable" ]]; then
     echo "Stable-signed updates after 1.16 keep Accessibility/mic permissions because"
     echo "they share the same designated requirement. Upgrading from ad-hoc 1.15.2 or"
     echo "earlier still requires the documented one-time Keychain and Accessibility migration."
-    echo "A downloaded DMG may also need Right-click -> Open (self-signed distribution)."
+    echo "Not notarized: first launch from a downloaded DMG needs System Settings ->"
+    echo "Privacy & Security -> Open Anyway (see the Install $APP_NAME.txt in the DMG)."
 else
     echo ""
     echo "==> Build complete (ad-hoc signed)!"
@@ -183,7 +207,7 @@ else
     echo "    DMG: $DMG_PATH"
     echo ""
     echo "NOTE: Ad-hoc builds get a new code identity each rebuild. After installing,"
-    echo "remove Typester from System Settings → Privacy → Accessibility, re-add"
-    echo "/Applications/Typester.app, enable it, then quit and reopen Typester."
+    echo "remove $APP_NAME from System Settings → Privacy → Accessibility, re-add"
+    echo "/Applications/$APP_NAME.app, enable it, then quit and reopen $APP_NAME."
     echo "Run scripts/setup-signing.sh once to stop losing permissions on updates."
 fi

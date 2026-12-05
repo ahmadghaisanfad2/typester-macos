@@ -95,7 +95,7 @@ public final class SonioxAsyncClient: STTProvider {
     private var isCancelled = false
     private var transcriptionTask: Task<Void, Never>?
 
-    private let pollInterval: TimeInterval = 1.0
+    private let pollInterval: TimeInterval = 0.3
     private let pollTimeout: TimeInterval = 180
 
     public init(session: URLSession = .shared) {

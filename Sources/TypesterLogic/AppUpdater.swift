@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import ServiceManagement
 
 public extension Notification.Name {
     /// Sent when an update was discovered in the background (userInfo: none —
@@ -41,11 +42,11 @@ public enum AppUpdaterError: LocalizedError, Equatable {
         case .mountFailed:
             return "Could not open the downloaded update disk image."
         case .appNotFoundInImage:
-            return "The update disk image does not contain a Typester app."
+            return "The update disk image does not contain an \(AppBrand.name) app."
         case .payloadNotValid(let message):
             return "The update failed validation: \(message)"
         case .locationNotReplaceable:
-            return "Typester is running from a location it cannot update in place (a disk image, or a folder without write access). Move it to /Applications and try again."
+            return "\(AppBrand.name) is running from a location it cannot update in place (a disk image, or a folder without write access). Move it to /Applications and try again."
         case .installFailed(let message):
             return "Could not install the update: \(message)"
         }
@@ -127,14 +128,16 @@ public final class AppUpdater: NSObject {
                 return
             }
             self.installing = true
-        }
-        workQueue.async { [self] in
-            let result = performInstall(from: dmgURL, currentBundle: currentBundle) { text in
-                DispatchQueue.main.async { status(text) }
-            }
-            DispatchQueue.main.async {
-                self.installing = false
-                completion(result)
+            // Queued only after both guards pass: a second "Update Now" while
+            // one is running must not start a second install on the same bundle.
+            self.workQueue.async { [self] in
+                let result = performInstall(from: dmgURL, currentBundle: currentBundle) { text in
+                    DispatchQueue.main.async { status(text) }
+                }
+                DispatchQueue.main.async {
+                    self.installing = false
+                    completion(result)
+                }
             }
         }
     }
@@ -199,6 +202,10 @@ public final class AppUpdater: NSObject {
         report("Installing update…")
         let currentURL = currentBundle.bundleURL
         let parent = currentURL.deletingLastPathComponent()
+        // A pre-rename install (…/Typester.app) is replaced by …/Alir.app;
+        // any other location keeps its path.
+        let destinationURL = Self.installDestination(for: currentURL)
+        let relocating = destinationURL.standardizedFileURL != currentURL.standardizedFileURL
         let staging = parent.appendingPathComponent("Typester-Incoming-\(UUID().uuidString).app")
 
         do {
@@ -211,28 +218,79 @@ public final class AppUpdater: NSObject {
         // Detach before replacing so the image never lingers past relaunch.
         detach(mount: mount)
 
+        // Read before the bundle moves: SMAppService answers for the running
+        // bundle's registration.
+        let loginItemWasEnabled = relocating && Self.loginItemEnabled()
+
         do {
             // Explicit rename dance with rollback. The running process keeps
             // working while its bundle is moved aside (open files survive the
-            // rename), and the fresh copy slides into the same path atomically.
+            // rename), and the fresh copy slides into place atomically.
             let aside = parent.appendingPathComponent("Typester-Old-\(UUID().uuidString).app")
             try fm.moveItem(at: currentURL, to: aside)
+            // Relocating onto a name that is already taken (someone dragged
+            // Alir.app in by hand next to Typester.app): set that copy aside
+            // too, so exactly one bundle with this identifier remains.
+            var displaced: URL?
+            if relocating, fm.fileExists(atPath: destinationURL.path) {
+                let other = parent.appendingPathComponent("Typester-Displaced-\(UUID().uuidString).app")
+                do {
+                    try fm.moveItem(at: destinationURL, to: other)
+                    displaced = other
+                } catch {
+                    try? fm.moveItem(at: aside, to: currentURL)
+                    throw error
+                }
+            }
             do {
-                try fm.moveItem(at: staging, to: currentURL)
+                try fm.moveItem(at: staging, to: destinationURL)
                 try? fm.removeItem(at: aside)
+                // The displaced copy was the user's own: send it to the Trash
+                // (recoverable) rather than deleting it outright.
+                if let displaced { try? fm.trashItem(at: displaced, resultingItemURL: nil) }
             } catch {
+                if let displaced { try? fm.moveItem(at: displaced, to: destinationURL) }
                 try? fm.moveItem(at: aside, to: currentURL)
                 throw error
             }
         } catch {
+            try? fm.removeItem(at: staging)
             return .failure(AppUpdaterError.installFailed(error.localizedDescription))
+        }
+
+        if relocating {
+            Debug.log("update: relocated \(currentURL.lastPathComponent) → \(destinationURL.lastPathComponent)")
+            if loginItemWasEnabled {
+                UserDefaults.standard.set(true, forKey: LegacyBundleMigration.loginItemNeedsRefreshDefaultsKey)
+            }
         }
 
         // 5) Relaunch into the new version
         report("Update installed — relaunching…")
-        Self.scheduleRelaunch(of: currentURL)
+        Self.scheduleRelaunch(of: destinationURL)
         pending = nil
         return .success(())
+    }
+
+    /// Where the update for the bundle at `currentURL` should be installed.
+    ///
+    /// Bundles still named `Typester.app` (installed before the rename, or
+    /// updated in place by a ≤1.25 updater) move to `Alir.app` in the same
+    /// folder. Code signature, bundle identifier and designated requirement
+    /// are unchanged, so Accessibility, Microphone and Keychain grants follow
+    /// the bundle. Any other name or location is respected as-is.
+    public static func installDestination(for currentURL: URL) -> URL {
+        guard currentURL.lastPathComponent.caseInsensitiveCompare(AppBrand.legacyBundleFileName) == .orderedSame else {
+            return currentURL
+        }
+        return currentURL.deletingLastPathComponent().appendingPathComponent(AppBrand.bundleFileName, isDirectory: true)
+    }
+
+    private static func loginItemEnabled() -> Bool {
+        if #available(macOS 13.0, *) {
+            return SMAppService.mainApp.status == .enabled
+        }
+        return false
     }
 
     /// Checks the payload's bundle identifier and that its version is newer.
@@ -355,14 +413,27 @@ public final class AppUpdater: NSObject {
     }
 
     private func firstAppBundle(in mount: URL) -> URL? {
-        let entries = (try? fm.contentsOfDirectory(atPath: mount.path)) ?? []
-        for entry in entries where entry.hasSuffix(".app") {
+        let entries = Self.orderedAppCandidates((try? fm.contentsOfDirectory(atPath: mount.path)) ?? [])
+        for entry in entries {
             let candidate = mount.appendingPathComponent(entry)
             if fm.fileExists(atPath: candidate.appendingPathComponent("Contents/Info.plist").path) {
                 return candidate
             }
         }
         return nil
+    }
+
+    /// `.app` entries of a mounted image, the current bundle name first, then
+    /// the legacy name, then anything else (alphabetical).
+    static func orderedAppCandidates(_ entries: [String]) -> [String] {
+        func rank(_ name: String) -> Int {
+            if name.caseInsensitiveCompare(AppBrand.bundleFileName) == .orderedSame { return 0 }
+            if name.caseInsensitiveCompare(AppBrand.legacyBundleFileName) == .orderedSame { return 1 }
+            return 2
+        }
+        return entries
+            .filter { $0.hasSuffix(".app") && !$0.hasPrefix(".") }
+            .sorted { (rank($0), $0) < (rank($1), $1) }
     }
 
     // MARK: - Replace helpers
@@ -406,5 +477,61 @@ public final class AppUpdater: NSObject {
             // Backstop in case something vetoes termination.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
         }
+    }
+}
+
+/// Cleans up after the Typester → Alir rename.
+///
+/// Two ways leave a stale `Typester.app` behind: a ≤1.25 updater installs the
+/// new release in place under the old file name (the next update from 1.26+
+/// moves it to `Alir.app`, see `AppUpdater.installDestination(for:)`), or the
+/// user drags the new `Alir.app` from the disk image next to an existing
+/// `Typester.app`. Two bundles with one identifier confuse Launch Services and
+/// the Accessibility list, so the older one goes to the Trash (recoverable).
+public enum LegacyBundleMigration {
+    /// Set when Launch at Login was on while the bundle moved, so the new
+    /// bundle re-registers itself on first launch.
+    public static let loginItemNeedsRefreshDefaultsKey = "legacyBundleLoginItemNeedsRefresh"
+
+    /// The sibling `Typester.app` that should be retired when the running app
+    /// is `Alir.app` in the same folder, or nil when there is nothing to do.
+    /// Only a bundle with the same identifier and a version not newer than the
+    /// running one qualifies, so an unrelated or newer app is never touched.
+    public static func legacySiblingToRetire(
+        runningBundleURL: URL,
+        runningVersion: String,
+        bundleIdentifier: String,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard runningBundleURL.lastPathComponent.caseInsensitiveCompare(AppBrand.bundleFileName) == .orderedSame,
+              AppUpdater.isReplaceableInstall(runningBundleURL) else {
+            return nil
+        }
+        let legacy = runningBundleURL.deletingLastPathComponent()
+            .appendingPathComponent(AppBrand.legacyBundleFileName, isDirectory: true)
+        guard legacy.standardizedFileURL != runningBundleURL.standardizedFileURL,
+              let plist = NSDictionary(contentsOf: legacy.appendingPathComponent("Contents/Info.plist")),
+              (plist["CFBundleIdentifier"] as? String) == bundleIdentifier else {
+            return nil
+        }
+        let legacyVersion = (plist["CFBundleShortVersionString"] as? String) ?? "0"
+        guard !UpdateVersioning.isNewer(latest: legacyVersion, than: runningVersion) else {
+            return nil
+        }
+        return legacy
+    }
+
+    /// Re-registers Launch at Login after the bundle moved, if it was on.
+    /// Returns true when a refresh was attempted.
+    @discardableResult
+    public static func refreshLoginItemIfNeeded(defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.bool(forKey: loginItemNeedsRefreshDefaultsKey) else { return false }
+        defaults.removeObject(forKey: loginItemNeedsRefreshDefaultsKey)
+        // Registering again from the running (moved) bundle points the
+        // login item at it; it is a no-op when the entry is already current.
+        if #available(macOS 13.0, *) {
+            try? SMAppService.mainApp.register()
+        }
+        return true
     }
 }

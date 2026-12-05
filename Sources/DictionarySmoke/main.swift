@@ -106,7 +106,7 @@ do {
 expect(UpdateVersioning.normalizeTag("v1.5.0") == "1.5.0", "normalize tag")
 expect(UpdateVersioning.compare("1.4.0", "1.5.0") == .ascending, "compare ascending")
 expect(UpdateVersioning.isNewer(latest: "1.5.0", than: "1.4.0"), "is newer")
-expect(githubURL.contains("ahmadghaisanfad2/typester-macos"), "github URL is fork")
+expect(githubURL.contains("ahmadghaisanfad2/alir"), "github URL is our repo")
 
 do {
     let json: [String: Any] = [

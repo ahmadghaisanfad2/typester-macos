@@ -26,7 +26,11 @@ PY
 )"
 
 TAG="v${VERSION}"
-DMG_PATH="$PROJECT_DIR/dist/Typester-${VERSION}.dmg"
+APP_NAME="Alir"
+# One DMG per release, named Alir-x.y.z.dmg. Typester ≤1.25 updaters take the
+# last .dmg asset unless one starts with "typester", so never attach a second DMG.
+DMG_PATH="$PROJECT_DIR/dist/${APP_NAME}-${VERSION}.dmg"
+INSTALL_NOTES="$SCRIPT_DIR/release-install-notes.md"
 NOTES_FILE="$(mktemp)"
 
 cleanup() {
@@ -34,7 +38,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> Publishing Typester ${VERSION} (${TAG}) to ${GH_REPO}"
+echo "==> Publishing ${APP_NAME} ${VERSION} (${TAG}) to ${GH_REPO}"
 
 # Keep build-release.sh VERSION in sync
 if grep -q '^VERSION=' "$SCRIPT_DIR/build-release.sh"; then
@@ -55,65 +59,25 @@ if ! command -v gh >/dev/null 2>&1; then
     exit 1
 fi
 
-cat > "$NOTES_FILE" <<EOF
-## Typester ${VERSION}
-
-Local release built with \`scripts/build-release.sh\` and published with \`scripts/publish-release.sh\`.
-
-### Install
-1. Download \`Typester-${VERSION}.dmg\`
-2. Open the DMG and drag Typester to Applications
-3. If Gatekeeper blocks an unsigned build: Right-click → Open
-
-### Updating
-Already running Typester 1.15.0 or newer? Update from the app itself — menu bar
-icon → Check for Updates… (or Settings → Check for Updates). The update installs
-in place and relaunches.
-
-When upgrading from 1.15.2 or earlier, the old authorization does not transfer
-automatically. Complete both one-time steps:
-
-1. In the Keychain prompt, enter your Mac login password and click **Always
-   Allow** (not Allow Once) for the existing API key.
-2. In System Settings → Privacy & Security → Accessibility, remove the old
-   Typester entry, add /Applications/Typester.app, enable it, and relaunch.
-
-Future releases signed with the same stable identity keep these grants.
-EOF
-
-# Prefer the matching CHANGELOG.md section when present.
-CHANGELOG="$PROJECT_DIR/CHANGELOG.md"
-if [[ -f "$CHANGELOG" ]]; then
-    python3 - "$CHANGELOG" "$VERSION" "$NOTES_FILE" <<'PY'
+# Release notes: the matching CHANGELOG.md section (when present) followed by
+# the shared install / Gatekeeper / upgrade text.
+python3 - "$PROJECT_DIR/CHANGELOG.md" "$VERSION" "$INSTALL_NOTES" "$NOTES_FILE" "$APP_NAME" <<'PY'
 import re
 import sys
 from pathlib import Path
 
-changelog = Path(sys.argv[1]).read_text()
-version = sys.argv[2]
-notes_path = Path(sys.argv[3])
-pattern = rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## |\Z)"
-match = re.search(pattern, changelog, flags=re.M | re.S)
-if not match:
-    sys.exit(0)
-section = match.group(1).strip()
-install = f"""
-### Install
-1. Download `Typester-{version}.dmg`
-2. Open the DMG and drag Typester to Applications
-3. If Gatekeeper blocks an unsigned build: Right-click → Open
-
-### Updating
-Already running Typester 1.15.0 or newer? Update from the app itself — menu bar
-icon → Check for Updates… (or Settings → Check for Updates).
-
-When upgrading from 1.15.2 or earlier, complete the Keychain **Always Allow**
-step and re-grant Accessibility for `/Applications/Typester.app`.
-"""
-notes_path.write_text(f"## Typester {version}\n\n{section}\n{install}")
-print(f"Using CHANGELOG.md notes for {version}")
+changelog_path, version, install_path, notes_path, app_name = sys.argv[1:6]
+install = Path(install_path).read_text().replace("__VERSION__", version)
+section = "Local release built with `scripts/build-release.sh` and published with `scripts/publish-release.sh`."
+changelog = Path(changelog_path)
+if changelog.is_file():
+    pattern = rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## |\Z)"
+    match = re.search(pattern, changelog.read_text(), flags=re.M | re.S)
+    if match:
+        section = match.group(1).strip()
+        print(f"Using CHANGELOG.md notes for {version}")
+Path(notes_path).write_text(f"## {app_name} {version}\n\n{section}\n\n{install}")
 PY
-fi
 
 if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
     echo "==> Release ${TAG} already exists — uploading/replacing DMG asset..."
@@ -122,7 +86,7 @@ else
     echo "==> Creating GitHub release ${TAG}..."
     gh release create "$TAG" "$DMG_PATH" \
         --repo "$GH_REPO" \
-        --title "Typester ${VERSION}" \
+        --title "${APP_NAME} ${VERSION}" \
         --notes-file "$NOTES_FILE"
 fi
 

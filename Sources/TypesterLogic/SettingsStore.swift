@@ -6,6 +6,10 @@ public extension Notification.Name {
     static let settingsChanged = Notification.Name("settingsChanged")
     static let automaticDictionaryLearningChanged = Notification.Name("automaticDictionaryLearningChanged")
     static let floatingPillVisibilityChanged = Notification.Name("floatingPillVisibilityChanged")
+    /// Posted when any `HotkeyAction` binding changes; re-register Carbon hotkeys.
+    static let hotkeyBindingsChanged = Notification.Name("hotkeyBindingsChanged")
+    /// Posted when `appearance` changes.
+    static let appearanceChanged = Notification.Name("appearanceChanged")
 }
 
 public class SettingsStore: ObservableObject {
@@ -265,6 +269,38 @@ public class SettingsStore: ObservableObject {
         }
     }
 
+    /// Extra global shortcuts (paste last, toggle pill, …). See `HotkeyAction`.
+    @Published public var hotkeyBindings: HotkeyBindings = HotkeyBindings() {
+        didSet {
+            guard hotkeyBindings != oldValue else { return }
+            if let data = try? JSONEncoder().encode(hotkeyBindings) {
+                UserDefaults.standard.set(data, forKey: hotkeyBindingsKey)
+            }
+            NotificationCenter.default.post(name: .hotkeyBindingsChanged, object: nil)
+        }
+    }
+
+    public func hotkeyBinding(for action: HotkeyAction) -> HotkeyBinding? {
+        hotkeyBindings.binding(for: action)
+    }
+
+    public func setHotkeyBinding(_ binding: HotkeyBinding?, for action: HotkeyAction) {
+        var updated = hotkeyBindings
+        updated.set(binding, for: action)
+        hotkeyBindings = updated
+    }
+
+    /// Light / dark / follow-system, for Settings and the floating HUD.
+    @Published public var appearance: AppAppearance = .system {
+        didSet {
+            guard appearance != oldValue else { return }
+            UserDefaults.standard.set(appearance.rawValue, forKey: appearanceKey)
+            NotificationCenter.default.post(name: .appearanceChanged, object: nil)
+        }
+    }
+
+    private let hotkeyBindingsKey = "hotkeyBindings"
+    private let appearanceKey = "appearance"
     private let shortcutKeysKey = "shortcutKeys"
     private let sttProviderKey = "sttProvider"
     private let openaiModelKey = "openaiModel"
@@ -323,6 +359,8 @@ public class SettingsStore: ObservableObject {
 
     private init() {
         loadShortcutKeys()
+        loadHotkeyBindings()
+        loadAppearance()
         loadActivationMode()
         loadPressToSpeakKey()
         loadLanguageHints()
@@ -430,6 +468,20 @@ public class SettingsStore: ObservableObject {
             return
         }
         shortcutKeys = keys
+    }
+
+    private func loadHotkeyBindings() {
+        guard let data = UserDefaults.standard.data(forKey: hotkeyBindingsKey),
+              let bindings = try? JSONDecoder().decode(HotkeyBindings.self, from: data) else {
+            return
+        }
+        hotkeyBindings = bindings
+    }
+
+    private func loadAppearance() {
+        guard let raw = UserDefaults.standard.string(forKey: appearanceKey),
+              let value = AppAppearance(rawValue: raw) else { return }
+        appearance = value
     }
 
     private func saveShortcutKeys() {

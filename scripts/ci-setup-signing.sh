@@ -12,6 +12,10 @@
 #   TYPESTER_SIGNING_KEYCHAIN_PASSWORD — password for the ephemeral keychain
 set -euo pipefail
 
+# Keeps the pre-rename name on purpose (the app is now called Alir): the code
+# signature's designated requirement pins this certificate, and a new identity
+# makes macOS treat every update as a different app, dropping users'
+# Accessibility grants and Keychain "Always Allow" access.
 IDENTITY="Typester Developer"
 KEYCHAIN="typester-signing.keychain-db"
 KEYCHAIN_PATH="${RUNNER_TEMP:-/tmp}/${KEYCHAIN}"

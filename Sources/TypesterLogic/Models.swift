@@ -1,6 +1,6 @@
 import Cocoa
 
-public let appVersion = "1.25.16"
+public let appVersion = "1.26.0"
 
 public enum CorrectionSource: String, Codable, Equatable {
     case taught
@@ -319,7 +319,7 @@ public let supportedLanguages: [SupportedLanguage] = {
     return popular + others
 }()
 public let githubOwner = "ahmadghaisanfad2"
-public let githubRepo = "typester-macos"
+public let githubRepo = "alir"
 public let githubURL = "https://github.com/\(githubOwner)/\(githubRepo)"
 public let githubReleasesAPIURL = "https://api.github.com/repos/\(githubOwner)/\(githubRepo)/releases/latest"
 public let githubReleasesPageURL = "\(githubURL)/releases"

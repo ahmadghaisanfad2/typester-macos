@@ -66,7 +66,9 @@ public class TextPaster {
         var pasteTarget = observeCorrections ? AccessibilityPasteTarget.captureFocused() : nil
         if pasteTarget == nil, observeCorrections {
             // One short retry: some hosts expose their AX tree slightly late.
-            let deadline = Date().addingTimeInterval(0.1)
+            // Kept brief because it blocks the paste, and fields that never
+            // expose a value (many web views, terminals) always pay it.
+            let deadline = Date().addingTimeInterval(0.03)
             while pasteTarget == nil, Date() < deadline {
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
                 pasteTarget = AccessibilityPasteTarget.captureFocused()

@@ -1,0 +1,35 @@
+Installing Alir
+===============
+
+1. Drag Alir onto the Applications folder in this window.
+2. Open Alir from Applications. It lives in the menu bar.
+
+macOS blocks the first launch
+-----------------------------
+Alir is free and open source, but it is not notarized by Apple (that needs a
+paid Apple Developer account). So the first time you open it, macOS says it
+could not verify that "Alir" is free of malware and will not open it. Allow it
+once, using either way below. After that it opens normally, and in-app updates
+do not ask again.
+
+Option A: System Settings (macOS 15 Sequoia and later, also works on 13-14)
+  1. Open Alir once and click Done in the warning.
+  2. Open System Settings > Privacy & Security.
+  3. Scroll down to Security. Next to "Alir was blocked to protect your Mac"
+     click Open Anyway.
+  4. Click Open Anyway again and enter your Mac password.
+  On macOS 15 and later, Control-click > Open no longer skips this check.
+  On macOS 13 and 14 you can instead Control-click Alir > Open > Open.
+
+Option B: Terminal (one line)
+  xattr -dr com.apple.quarantine /Applications/Alir.app
+  Then open Alir as usual.
+
+Prefer to check the code first? The full source is on GitHub, and you can
+build Alir yourself with ./scripts/build-release.sh.
+
+Upgrading from Typester
+-----------------------
+Alir is the new name of Typester. Your settings, API keys and permissions
+carry over. Quit Typester before you open Alir. If Typester.app is still in Applications after you install Alir,
+Alir moves the old copy to the Trash on first launch.

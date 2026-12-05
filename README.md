@@ -1,22 +1,32 @@
-# Typester
+# Alir
 
-[![Tests](https://github.com/nickustinov/typester-macos/actions/workflows/tests.yml/badge.svg)](https://github.com/nickustinov/typester-macos/actions/workflows/tests.yml)
+<img src="Assets/icon-preview.png" alt="Alir icon" width="128" align="right">
+
+*Alir* is Indonesian for "flow". Formerly **Typester** — same app, new name; settings,
+API keys and permissions carry over.
+
+[![Tests](https://github.com/ahmadghaisanfad2/alir/actions/workflows/tests.yml/badge.svg)](https://github.com/ahmadghaisanfad2/alir/actions/workflows/tests.yml)
 
 A lightweight macOS menu bar app for speech-to-text dictation using [Soniox](https://soniox.com), [Deepgram](https://deepgram.com), [OpenAI](https://platform.openai.com), [OpenRouter](https://openrouter.ai), or [xAI](https://x.ai).
 
 ![Demo](Assets/demo.gif)
 
+<sub>The demo recording predates the rename and the current caption design.</sub>
+
 ## What it does
 
-Typester lives in your menu bar and lets you dictate text directly into any application. Hold a key to speak or toggle recording with a hotkey — your words are automatically typed into the active text field.
+Alir lives in your menu bar and lets you dictate text directly into any application. Hold a key to speak or toggle recording with a hotkey — your words are automatically typed into the active text field.
 
-**Bring Your Own Key (BYOK)** — Typester connects directly to your chosen speech-to-text provider using your own API key. No middleman, no subscription, no data collection. You pay only for what you use directly to the provider.
+**Bring Your Own Key (BYOK)** — Alir connects directly to your chosen speech-to-text provider using your own API key. No middleman, no subscription, no data collection. You pay only for what you use directly to the provider.
 
 Features:
 - **Multiple providers** — Choose Soniox, Deepgram, OpenAI, OpenRouter, or xAI for speech recognition
 - **Press-to-speak** — Hold a key to dictate, release to paste (default mode; pick any side of ⌘ ⌥ ⌃ ⇧ or Fn)
 - **Toggle mode** — Or use a global hotkey to start/stop recording (triple-tap ⌘⌘⌘ or record any custom shortcut combo)
 - **Floating pill** — Optional always-on-top pill: click to start/stop dictation, and it morphs in place into the live caption bar while dictating. Rests centered above the Dock (edge configurable in Settings); hover the caption for **Stop** or **Cancel**
+- **Smooth live caption** — Words fade in and the line glides left as you speak; the HUD stays centred and never jumps. A colorful voice gradient shows your mic level
+- **Light & dark** — Settings → Appearance: System, Light or Dark, for Settings and the floating HUD
+- **Global shortcuts** — Bind combos for start/stop, paste last transcript, copy last, re-transcribe, show/hide the pill, teach, and open Settings (Settings → Keyboard Shortcuts)
 - **Cancel with Esc** — Press Escape while dictating to discard the transcript without pasting
 - **Filler-word cleanup** — Optional removal of hesitation fillers (uh, um, you know, I mean…) before paste
 - **Real-time transcription** — Streaming APIs (Soniox `stt-rt-v6` (model name editable in Settings), Deepgram `nova-3`, OpenAI `gpt-live-transcribe` and related models); xAI offers real-time WebSocket or async batch modes (`grok-voice-transcribe-2.0`); OpenRouter uses batch transcription with a live model catalog
@@ -24,56 +34,89 @@ Features:
 - **Multilingual** — Soniox/OpenAI/xAI: language hints; Deepgram: auto-detects with multilingual model
 - **Microphone selection** — Choose your preferred input device from the menu
 - **Custom dictionary** — Add domain-specific words, names, or technical terms (Soniox context / OpenAI keywords / xAI keyterms)
-- **Automatic dictionary learning** — Correct a recently pasted transcript and Typester saves safe word/phrase corrections locally for future dictation
+- **Automatic dictionary learning** — Correct a recently pasted transcript and Alir saves safe word/phrase corrections locally for future dictation
 - **Teachable corrections** — Use **Teach last transcript…** in the menu to save wrong→right pairs; they replace before paste and feed provider hints
 - **Domain / topic context** — Optional context fields in Settings for better domain bias
-- **Check for Updates** — Compare against your fork’s GitHub Releases and download the latest DMG
+- **Check for Updates** — Compare against Alir’s GitHub Releases and download the latest DMG
 - **Auto-paste** — Transcribed text is automatically pasted into the active application
 - **Clipboard keeping** — Optional: keep each transcript on your clipboard so you can ⌘V it again when no text field was focused
 - **Secure API key storage** — Your API keys are stored in the macOS Keychain
 - **Launch at login** — Start automatically when you log in
-- **Shotbase-style permission setup** — Onboarding opens System Settings; drag the in-window Typester icon into the Accessibility list (no second helper window)
+- **Shotbase-style permission setup** — Onboarding opens System Settings; drag the in-window Alir icon into the Accessibility list (no second helper window)
 
 ## Requirements
 
 - macOS 13 or later
-- API key from [Soniox](https://soniox.com), [Deepgram](https://console.deepgram.com), [OpenAI](https://platform.openai.com/api-keys), [OpenRouter](https://openrouter.ai/keys), or [xAI](https://console.x.ai/team/default/api-keys)
+- API key from [Soniox](https://console.soniox.com) (recommended), [Deepgram](https://console.deepgram.com), [OpenAI](https://platform.openai.com/api-keys), [OpenRouter](https://openrouter.ai/keys), or [xAI](https://console.x.ai/team/default/api-keys)
+
+> **Cheap to try:** a $1 Soniox top-up is enough to start. At Soniox's listed $0.12 per hour of real-time transcription that is about 8 hours of live dictation, which lasts weeks of casual use.
 
 ## Permissions
 
-Typester requires two macOS permissions:
+Alir requires two macOS permissions:
 
 - **Microphone** — needed to capture your voice for transcription. Without this, the app cannot hear you speak.
 
-- **Accessibility** — needed to paste transcribed text into other applications. Typester simulates ⌘V to insert text at your cursor position. Without this, transcription works but text won't be pasted automatically.
+- **Accessibility** — needed to paste transcribed text into other applications. Alir simulates ⌘V to insert text at your cursor position. Without this, transcription works but text won't be pasted automatically.
 
 ## Installation
 
-1. Download `Typester-x.x.x.dmg` from Releases
-2. Open the DMG and drag Typester to Applications
-3. Launch from Applications — it appears as an icon in your menu bar
-4. Follow the setup wizard to choose your provider and enter your API key
+1. Download `Alir-x.y.z.dmg` from [Releases](https://github.com/ahmadghaisanfad2/alir/releases/latest)
+2. Open the DMG and drag **Alir** onto **Applications**
+3. Open Alir from Applications. The first launch is blocked by macOS — see below
+4. Alir appears as an icon in your menu bar; follow the setup wizard to choose your provider and enter your API key
 5. Grant Microphone and Accessibility permissions when prompted
+
+### "Alir can't be opened" on first launch
+
+Alir is free and open source, but it is **not notarized by Apple** (that needs a paid
+Apple Developer account). macOS therefore says it could not verify that "Alir" is free
+of malware and refuses to open it the first time. Allow it once, either way:
+
+**System Settings (macOS 15 Sequoia, macOS 26 and later):**
+1. Open Alir once and click **Done** in the warning.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to *"Alir" was blocked to protect your Mac*, click **Open Anyway**.
+4. Confirm with **Open Anyway** and your Mac password.
+
+On macOS 15 and later, Control-click → Open **no longer** bypasses this check; use the
+steps above. On macOS 13–14, Control-click Alir → **Open** → **Open** still works.
+
+**Terminal (any version):**
+```bash
+xattr -dr com.apple.quarantine /Applications/Alir.app
+```
+
+Only the first launch needs this: in-app updates install without asking again. If you
+would rather not trust a prebuilt binary, read the source and
+[build it yourself](#building-from-source) — `./scripts/build-release.sh` produces the
+same DMG. The DMG also contains an `Install Alir.txt` with these steps.
 
 ### Updating
 
-From 1.15.0 onward, Typester updates itself: menu bar icon → **Check for Updates…**
-(or Settings → Check for Updates). The update downloads, installs in place, and
-relaunches.
+Alir updates itself: menu bar icon → **Check for Updates…** (or Settings → Check for
+Updates). The update downloads, installs in place, and relaunches.
 
-**Permissions across updates.** Releases signed with the stable Typester identity
+**Coming from Typester.** Typester 1.15.0 or newer finds and installs Alir through its
+own **Check for Updates…**. That first update keeps the file name `Typester.app`; the
+next update renames it to `Alir.app`. Permissions, API keys and settings are kept,
+because the bundle identifier (`com.typester.app`) and signing identity did not change.
+If you install the DMG by hand instead, quit Typester first; Alir moves a leftover
+`Typester.app` to the Trash on first launch.
+
+**Permissions across updates.** Releases signed with the stable signing identity
 keep Accessibility and Microphone — no re-grant. If you install an ad-hoc signed
 build (for example a CI artifact before the signing secrets were configured),
-macOS treats Typester as a new app and drops those grants. In that case Typester
-shows a **Fix dictation access** panel (drag the icon into Accessibility, then
-Relaunch). After that one-time fix, later stable-signed updates keep the grant.
+macOS treats the app as new and drops those grants. In that case Alir shows a
+**Fix dictation access** panel (drag the icon into Accessibility, then Relaunch).
+After that one-time fix, later stable-signed updates keep the grant.
 
-**One-time migration from 1.15.2 or earlier:** Typester 1.16 introduced a stable
+**One-time migration from Typester 1.15.2 or earlier:** 1.16 introduced a stable
 signing identity, so the old Keychain and Accessibility authorization does not
 transfer automatically. When Keychain asks about your existing API key, enter
 your **Mac login password** and click **Always Allow** (not Allow Once). Then open
 **System Settings → Privacy & Security → Accessibility**, remove the old Typester
-entry, add `/Applications/Typester.app`, turn it on, and relaunch Typester.
+entry, add the app from `/Applications`, turn it on, and relaunch.
 Microphone permission may also need to be confirmed. After both migration steps,
 future releases signed with the same stable identity keep these grants.
 
@@ -112,14 +155,18 @@ swift run dictionary-smoke --build-system native
 ./scripts/build-release.sh
 ```
 
-This creates a universal binary (arm64 + x86_64), signs it if you have a Developer ID certificate, and packages it into a DMG at `dist/Typester-x.x.x.dmg`.
+This creates a universal binary (arm64 + x86_64), signs it if you have a Developer ID certificate, and packages `Alir.app` into a DMG at `dist/Alir-x.x.x.dmg`. The bundle identifier
+(`com.typester.app`), executable name, Keychain/UserDefaults keys, `TYPESTER_*`
+environment variables and the "Typester Developer" signing identity keep the old
+name on purpose: changing any of them would reset users' permissions, keys or
+settings, or break self-update.
 
 **Publish a GitHub Release locally (no Actions minutes):**
 ```bash
 ./scripts/publish-release.sh
 ```
 
-This builds the DMG, then creates (or updates) a `vX.Y.Z` release on your fork with the DMG attached. In Settings, **Check for Updates** compares the running app to that release and can download the DMG.
+This builds the DMG, then creates (or updates) a `vX.Y.Z` release on GitHub with the DMG attached. In Settings, **Check for Updates** compares the running app to that release and can download the DMG.
 
 **GitHub Actions releases (stable signing):**
 
@@ -136,10 +183,13 @@ Then tag/push or run the Release workflow. The first install of a stably signed
 CI build may still need one Accessibility re-grant if the previous release was
 ad-hoc; after that, updates keep the grant.
 
+**Icons:** `Assets/AppIcon.icns` and `Assets/MenuBarIcon{,@2x}.png` are generated —
+edit `scripts/generate-icons.swift` and run `swift scripts/generate-icons.swift`.
+
 Requirements for building:
 - Swift 5.9 or later
 - Xcode Command Line Tools (full Xcode needed for the SwiftUI UI target)
-- `gh` CLI authenticated to your fork (for publish)
+- `gh` CLI authenticated to the repository (for publish)
 
 ## Development
 
@@ -167,7 +217,7 @@ security delete-generic-password -s "com.typester.api" -a "api-keys"
 Sources/
 ├── main.swift                      # App entry point
 ├── DictionarySmoke/                # CLI smoke checks (no XCTest required)
-├── TypesterLogic/                  # Non-UI core (builds with Command Line Tools)
+├── TypesterLogic/                  # Non-UI core (module names keep the pre-rename name)
 │   ├── Models.swift                # Data models + DictionaryHelpers
 │   ├── PillAnchorPolicy.swift      # Floating pill edge anchoring (Dock-aware, pure)
 │   ├── SettingsStore.swift         # UserDefaults + Keychain persistence
@@ -219,6 +269,17 @@ swift build --build-system native --product dictionary-smoke
 ```
 
 Full app UI build and `swift test` require Xcode (or GitHub Actions `macos-26`).
+## Support Alir
+
+Alir is free and open source. If it saves you time, you can support it:
+
+- **Anywhere:** [GitHub Sponsors](https://github.com/sponsors/ahmadghaisanfad2)
+- **Indonesia:** scan the QRIS code in Settings → Support Alir with GoPay, OVO, DANA, ShopeePay or any banking app
+
+## Credits
+
+Alir began as a fork of [Typester](https://github.com/nickustinov/typester-macos) by Nick Ustinov, released under the MIT License. Thank you, Nick.
+
 ## Disclaimer
 
 This project is not affiliated with, endorsed by, or sponsored by Soniox, Deepgram, OpenAI, OpenRouter, or xAI. These are third-party services used for speech recognition.

@@ -132,18 +132,24 @@ public enum DockReserve {
 /// if the layout and the router agree on the same rects, so they are computed
 /// here — once, and unit-tested.
 public enum PillActionsLayout {
-    public static let horizontalInset: CGFloat = 10
+    public static let horizontalInset: CGFloat = 6
     public static let verticalInset: CGFloat = 5
-    public static let spacing: CGFloat = 8
+    public static let spacing: CGFloat = 6
+    /// Buttons stop growing past this, so a wide caption shows a compact,
+    /// centred pair instead of two long bars.
+    public static let maxButtonWidth: CGFloat = 104
 
-    /// Action rects in the capsule's own coordinate space (origin top-left).
+    /// Action rects in the capsule's own coordinate space (origin top-left):
+    /// an equal-width pair, centred, never wider than `maxButtonWidth` each.
     public static func actionRects(in size: CGSize) -> (stop: CGRect, cancel: CGRect) {
         let available = size.width - horizontalInset * 2 - spacing
-        let width = max(0, available / 2)
+        let width = min(maxButtonWidth, max(0, available / 2))
         let height = max(0, size.height - verticalInset * 2)
-        let stop = CGRect(x: horizontalInset, y: verticalInset, width: width, height: height)
+        let groupWidth = width * 2 + spacing
+        let originX = max(horizontalInset, (size.width - groupWidth) / 2)
+        let stop = CGRect(x: originX, y: verticalInset, width: width, height: height)
         let cancel = CGRect(
-            x: horizontalInset + width + spacing,
+            x: originX + width + spacing,
             y: verticalInset,
             width: width,
             height: height
