@@ -3,10 +3,10 @@ import TypesterCore
 
 /// Provider list for onboarding: recommended first, one tagline each, a
 /// "Key saved" tag where a key already exists (answered from defaults, not
-/// the Keychain).
+/// the Keychain), or "Model ready" once Local has a model.
 struct ProviderPicker: View {
     @Binding var selection: STTProviderType
-    let hasKey: (STTProviderType) -> Bool
+    let isReady: (STTProviderType) -> Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,15 +20,14 @@ struct ProviderPicker: View {
                 ProviderRow(
                     provider: provider,
                     isSelected: provider == selection,
-                    hasKey: hasKey(provider)
+                    isReady: isReady(provider)
                 ) {
                     withAnimation(Codex.Motion.quick) { selection = provider }
                 }
             }
         }
-        .background(Codex.surface)
         .clipShape(RoundedRectangle(cornerRadius: Codex.Metrics.cardRadius, style: .continuous))
-        .overlay(HairlineBorder(cornerRadius: Codex.Metrics.cardRadius, color: Codex.cardBorder))
+        .background(BubbleSurface(cornerRadius: Codex.Metrics.cardRadius))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Transcription provider")
     }
@@ -37,7 +36,7 @@ struct ProviderPicker: View {
 private struct ProviderRow: View {
     let provider: STTProviderType
     let isSelected: Bool
-    let hasKey: Bool
+    let isReady: Bool
     let action: () -> Void
 
     @State private var hovering = false
@@ -55,8 +54,8 @@ private struct ProviderRow: View {
                         if provider.isRecommended {
                             RecommendedBadge()
                         }
-                        if hasKey {
-                            Label("Key saved", systemImage: "checkmark")
+                        if isReady {
+                            Label(readyText, systemImage: "checkmark")
                                 .labelStyle(.titleAndIcon)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(Codex.green)
@@ -78,11 +77,15 @@ private struct ProviderRow: View {
             )
             .contentShape(Rectangle())
         }
-        .focuslessButton()
+        .bubblePressButton(scale: 0.99)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(provider.displayName)\(provider.isRecommended ? ", recommended" : "")\(hasKey ? ", key saved" : ""). \(provider.tagline)")
+        .accessibilityLabel("\(provider.displayName)\(provider.isRecommended ? ", recommended" : "")\(isReady ? ", \(readyText.lowercased())" : ""). \(provider.tagline)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var readyText: String {
+        provider.requiresAPIKey ? "Key saved" : "Model ready"
     }
 }
 

@@ -211,12 +211,21 @@ final class ModelsTests: XCTestCase {
 
     func testSTTProviderTypeAllCases() {
         let allCases = STTProviderType.allCases
-        XCTAssertEqual(allCases.count, 5)
+        XCTAssertEqual(allCases.count, 6)
         XCTAssertTrue(allCases.contains(.soniox))
         XCTAssertTrue(allCases.contains(.deepgram))
         XCTAssertTrue(allCases.contains(.openai))
         XCTAssertTrue(allCases.contains(.openrouter))
         XCTAssertTrue(allCases.contains(.xai))
+        XCTAssertTrue(allCases.contains(.local))
+    }
+
+    func testOnlyLocalNeedsNoAPIKey() {
+        for provider in STTProviderType.allCases {
+            XCTAssertEqual(provider.requiresAPIKey, provider != .local, provider.rawValue)
+        }
+        XCTAssertFalse(SettingsStore.shared.hasAPIKey(for: .local))
+        XCTAssertTrue(STTProviderType.displayOrder.contains(.local))
     }
 
     func testSTTProviderTypeIsBatchTranscription() {
@@ -238,6 +247,7 @@ final class ModelsTests: XCTestCase {
         XCTAssertFalse(STTProviderType.deepgram.isBatchTranscription)
         XCTAssertFalse(STTProviderType.openai.isBatchTranscription)
         XCTAssertTrue(STTProviderType.openrouter.isBatchTranscription)
+        XCTAssertTrue(STTProviderType.local.isBatchTranscription)
     }
 
     // MARK: - XaiTranscribeMode tests

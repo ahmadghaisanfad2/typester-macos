@@ -6,6 +6,24 @@ import CoreAudio
 import ServiceManagement
 import TypesterCore
 
+/// A finished session's audio and target app, taken when the session ends so
+/// its history entry is right even when the paste waits for cleanup.
+private struct SessionRecording {
+    let pcm: Data
+    let appName: String
+    let sampleRate: Double
+}
+
+/// What happens once a transcript is ready to paste.
+private enum TranscriptDelivery {
+    /// Live dictation; `saveHistory` ends the session. `targetApp` is set
+    /// only when cleanup delays the paste: the app dictated into, so the text
+    /// still lands there if the user switched apps while it was being cleaned.
+    case dictation(saveHistory: Bool, recording: SessionRecording?, targetApp: pid_t?)
+    /// A history entry transcribed again.
+    case retranscription(entryID: UUID?)
+}
+
 public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
@@ -49,6 +67,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case .async:
                 return XaiAsyncClient()
             }
+        case .local:
+            return LocalWhisperClient()
         }
     }
 
@@ -61,10 +81,18 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Audio since the last successful paste-on-pause checkpoint.
     private let uncommittedAudioPCM = AudioSessionBuffer()
     private var sessionAppName = ""
+    /// The app the current session dictates into (see `TranscriptDelivery`).
+    private var sessionAppPID: pid_t?
     private var sessionSampleRate: Double = 16_000
     /// Uptime when the press-to-speak key started the current recording.
     private var pressActivatedAt: TimeInterval?
     private var sessionPastedText = ""
+    /// Finished transcripts on their way to the paste, in dictation order;
+    /// some may still be with the cleanup model. Flushed whenever a session
+    /// starts, is discarded or fails, so nothing waits across sessions.
+    private lazy var deliveryQueue = TranscriptDeliveryQueue<TranscriptDelivery> { [weak self] text, delivery in
+        self?.finishDelivery(text, delivery)
+    }
     private var isRetranscribing = false
     private var retranscribeEntryID: UUID?
     private var pendingFinalizeWorkItem: DispatchWorkItem?
@@ -120,6 +148,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Before any window or the HUD exists, so nothing renders in the
         // wrong appearance first.
         AppearanceController.shared.start()
+        // Create the Local model store on the main thread (its published state
+        // only changes there) and pick up models installed in earlier runs.
+        _ = LocalModelStore.shared
+        _ = LocalModelStore.cleanup
         sttProvider = createSTTProvider()
         setupIcons()
         setupStatusItem()
@@ -196,7 +228,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let environment = ProcessInfo.processInfo.environment
         let isQALaunch = environment["TYPESTER_FORCE_STABLE_SIGNING_MIGRATION_NOTICE"] == "1"
             || environment["TYPESTER_QA_PASTE"] != nil
-        let hasConfiguredAPIKey = isQALaunch || hasAPIKeyForCurrentProvider()
+        let hasConfiguredAPIKey = isQALaunch || isProviderConfigured()
         let microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         let accessibilityGranted = TextPaster.checkAccessibilityPermission()
         let needsPermissionSetup = PermissionSetup.shouldShowOnboarding(
@@ -476,8 +508,29 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func hasAPIKeyForCurrentProvider() -> Bool {
-        SettingsStore.shared.hasAPIKey(for: SettingsStore.shared.sttProvider)
+    /// Setup is done for the chosen provider: a saved key for the cloud
+    /// providers. Choosing Local counts even before a model is downloaded, so
+    /// onboarding does not come back on every launch; dictating then opens
+    /// Settings → Models.
+    private func isProviderConfigured() -> Bool {
+        let provider = SettingsStore.shared.sttProvider
+        return !provider.requiresAPIKey || SettingsStore.shared.hasAPIKey(for: provider)
+    }
+
+    /// The chosen provider can transcribe right now (key saved, or a Local
+    /// model installed and active).
+    private func isProviderReady() -> Bool {
+        SettingsStore.shared.isProviderReady(SettingsStore.shared.sttProvider)
+    }
+
+    /// Settings, opened where the missing piece is set up: the Models pane for
+    /// Local, the last pane (as before) otherwise.
+    private func openSettingsForMissingProviderSetup() {
+        if SettingsStore.shared.sttProvider.requiresAPIKey {
+            openSettings()
+        } else {
+            showSettings(pane: .models)
+        }
     }
 
     private func scheduleStableSigningMigrationNoticeIfNeeded(hasConfiguredAPIKey: Bool) {
@@ -710,6 +763,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case .async:
                 if sttProvider is XaiAsyncClient { return }
             }
+        case .local:
+            if sttProvider is LocalWhisperClient { return }
         }
 
         // Disconnect old provider
@@ -827,6 +882,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.disarmEscapeCancel()
             self.subtitleOverlay.hide()
             self.audioRecorder.stopRecording()
+            // Earlier utterances of this session paste first (untouched if
+            // still being cleaned) and count towards its history.
+            self.deliveryQueue.flush()
             let current = TranscriptPastePayload.resolve(
                 accumulatedText: self.accumulatedText,
                 lastInterimText: self.lastInterimText
@@ -1085,6 +1143,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         disarmEscapeCancel()
         subtitleOverlay.hide()
 
+        deliveryQueue.flush()
         let current = currentSessionText()
         let historyText: String
         if sessionPastedText.isEmpty {
@@ -1549,66 +1608,133 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return recentItem
     }
 
+    /// Hands the finished utterance (paste on pause) or session to the
+    /// delivery queue. Everything that belongs to this session is captured
+    /// now, so a paste that waits for cleanup still lands with its own audio
+    /// and history even if a new dictation starts meanwhile.
     private func pasteAccumulatedTranscript(saveHistory: Bool) {
         let raw = TranscriptPastePayload.resolve(
             accumulatedText: accumulatedText,
             lastInterimText: lastInterimText
         )
+        resetTranscriptSession()
 
-        defer {
-            resetTranscriptSession()
-        }
-
-        if let text = raw {
-            lastTranscript = text
-            let replaced = SettingsStore.shared.applyReplacements(text)
-            // A later paste-on-pause chunk continues the sentence when the
-            // previous chunk did not end one, so it must not open with a capital.
-            let formatted = TranscriptFormatter.format(
-                replaced,
-                removeFillers: SettingsStore.shared.removeFillerWords,
-                style: SettingsStore.shared.transcriptStyle,
-                preservedTerms: SettingsStore.shared.sonioxTerms,
-                continuesSentence: TranscriptFormatter.continuesSentence(after: sessionPastedText)
-            )
-            let pasteText = formatted.hasSuffix(" ") ? formatted : formatted + " "
-            textPaster.paste(
-                pasteText,
-                observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
-            )
-            let stored = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if sessionPastedText.isEmpty {
-                sessionPastedText = stored
-            } else {
-                sessionPastedText += " " + stored
-            }
+        var text = ""
+        if let raw {
+            lastTranscript = raw
+            text = SettingsStore.shared.applyReplacements(raw)
             // Only audio after this checkpoint needs replaying on a reconnect
             // when paste-on-pause is enabled.
             uncommittedAudioPCM.clear()
         }
+        let recording = saveHistory ? takeSessionRecording() : nil
+        let cleanup = cleanupStep(for: text)
+        deliveryQueue.enqueue(
+            text,
+            payload: .dictation(saveHistory: saveHistory, recording: recording, targetApp: cleanup == nil ? nil : sessionAppPID),
+            cleanup: cleanup
+        )
+    }
 
-        if saveHistory {
-            let historyText = sessionPastedText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if historyText.isEmpty {
-                saveSessionToHistory(text: "", status: .failed)
-            } else {
-                saveSessionToHistory(text: historyText, status: .succeeded)
+    /// The cleanup for one transcript (on-device or cloud), or `nil` to paste
+    /// it as is (cleanup off, no model or key, or nothing to clean). Never fails: on timeout
+    /// or error the transcript comes back untouched.
+    private func cleanupStep(for text: String) -> TranscriptDeliveryQueue<TranscriptDelivery>.Cleanup? {
+        guard !text.isEmpty, let cleaner = TranscriptCleanupService.shared.activeCleaner() else { return nil }
+        return { text in await TranscriptCleanup.run(text, cleaner: cleaner).text }
+    }
+
+    private func finishDelivery(_ text: String, _ delivery: TranscriptDelivery) {
+        switch delivery {
+        case .dictation(let saveHistory, let recording, let targetApp):
+            if !text.isEmpty {
+                pasteDictatedText(text, targetApp: targetApp)
             }
-            sessionPastedText = ""
-        }
-        // After the paste, not before it (see `saveSessionToHistory`).
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.postPasteWorkDelay) { [weak self] in
-            self?.rebuildMenu()
+            if saveHistory {
+                let historyText = sessionPastedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                writeHistory(text: historyText, status: historyText.isEmpty ? .failed : .succeeded, recording: recording)
+                sessionPastedText = ""
+            }
+            // After the paste, not before it (see `writeHistory`).
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.postPasteWorkDelay) { [weak self] in
+                self?.rebuildMenu()
+            }
+        case .retranscription(let entryID):
+            pasteRetranscribedText(text, entryID: entryID)
         }
     }
 
-    private func saveSessionToHistory(text: String, status: TranscriptEntryStatus) {
-        guard !sessionAudioPCM.isEmpty else { return }
-        let pcm = sessionAudioPCM.take()
-        let appName = sessionAppName
-        let sampleRate = sessionSampleRate
-        uncommittedAudioPCM.clear()
+    private func pasteDictatedText(_ text: String, targetApp: pid_t? = nil) {
+        // A later paste-on-pause chunk continues the sentence when the
+        // previous chunk did not end one, so it must not open with a capital.
+        let formatted = TranscriptFormatter.format(
+            text,
+            removeFillers: SettingsStore.shared.removeFillerWords,
+            style: SettingsStore.shared.transcriptStyle,
+            preservedTerms: SettingsStore.shared.sonioxTerms,
+            continuesSentence: TranscriptFormatter.continuesSentence(after: sessionPastedText)
+        )
+        let pasteText = TranscriptPasteSpacing.pasteText(
+            formatted,
+            addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription,
+            continuesSession: !sessionPastedText.isEmpty
+        )
+        pasteIntoTarget(targetApp, text: pasteText) { [weak self] in
+            _ = self?.textPaster.paste(
+                pasteText,
+                observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
+            )
+        }
+        let stored = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sessionPastedText.isEmpty {
+            sessionPastedText = stored
+        } else {
+            sessionPastedText += " " + stored
+        }
+    }
 
+    /// Pastes into `targetApp` when it is set and another app came to the front
+    /// while cleanup ran: that app is brought back first, then the paste lands
+    /// a moment later. If it has quit, the text goes to the clipboard instead,
+    /// so it is never typed into the wrong app or lost. With no target (cleanup
+    /// off), pastes right away into the front app, as before.
+    private func pasteIntoTarget(_ targetApp: pid_t?, text: String, paste: @escaping () -> Void) {
+        let app = targetApp.flatMap { NSRunningApplication(processIdentifier: $0) }
+        switch DelayedPastePolicy.action(
+            target: targetApp,
+            frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            targetIsRunning: app.map { !$0.isTerminated } ?? false
+        ) {
+        case .pasteNow:
+            paste()
+        case .refocusThenPaste:
+            app?.activate(options: [])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: paste)
+        case .copyToClipboard:
+            Debug.log("Cleanup: dictated app has quit; transcript copied to the clipboard")
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text.trimmingCharacters(in: .whitespacesAndNewlines), forType: .string)
+        }
+    }
+
+    /// Takes the session's audio, app and sample rate for its history entry.
+    private func takeSessionRecording() -> SessionRecording? {
+        guard !sessionAudioPCM.isEmpty else { return nil }
+        let recording = SessionRecording(
+            pcm: sessionAudioPCM.take(),
+            appName: sessionAppName,
+            sampleRate: sessionSampleRate
+        )
+        uncommittedAudioPCM.clear()
+        return recording
+    }
+
+    private func saveSessionToHistory(text: String, status: TranscriptEntryStatus) {
+        writeHistory(text: text, status: status, recording: takeSessionRecording())
+    }
+
+    private func writeHistory(text: String, status: TranscriptEntryStatus, recording: SessionRecording?) {
+        guard let recording else { return }
         // Written just after the paste lands: the audio file (~2 MB per minute)
         // and index are written synchronously, and the ⌘V paste path posts
         // its keystroke ~50 ms after this call, so writing now delayed it.
@@ -1618,9 +1744,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 _ = try self.historyStore.add(
                     text: text,
                     status: status,
-                    appName: appName,
-                    sampleRate: sampleRate,
-                    audioPCM: pcm
+                    appName: recording.appName,
+                    sampleRate: recording.sampleRate,
+                    audioPCM: recording.pcm
                 )
             } catch {
                 Debug.log("Failed to save transcript history: \(error.localizedDescription)")
@@ -1650,7 +1776,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Re-pastes text that was already formatted when it was first pasted.
     private func pasteStoredTranscript(_ text: String) {
-        let pasteText = text.hasSuffix(" ") ? text : text + " "
+        let pasteText = TranscriptPasteSpacing.pasteText(
+            text,
+            addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription
+        )
         textPaster.paste(
             pasteText,
             observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled,
@@ -1707,8 +1836,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func startRetranscribe(entryID: UUID) {
         guard !isRecording, !isRetranscribing else { return }
-        guard hasAPIKeyForCurrentProvider() else {
-            openSettings()
+        guard isProviderReady() else {
+            openSettingsForMissingProviderSetup()
             return
         }
         guard let entry = historyStore.entries.first(where: { $0.id == entryID }),
@@ -1743,6 +1872,14 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func replayPCM(_ pcm: Data, sampleRate: Double) {
+        // Local transcribes the whole recording at once; tell it the
+        // recording's rate (history may hold 24 kHz OpenAI audio).
+        if let local = sttProvider as? LocalWhisperClient {
+            local.inputSampleRate = Int(sampleRate)
+            local.sendAudio(pcm)
+            local.sendFinalize()
+            return
+        }
         // Async Soniox / xAI upload one buffer — skip chunked realtime replay.
         if sttProvider is SonioxAsyncClient || sttProvider is XaiAsyncClient {
             sttProvider.sendAudio(pcm)
@@ -1793,28 +1930,39 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         lastTranscript = text
         let replaced = SettingsStore.shared.applyReplacements(text)
-        let formatted = TranscriptFormatter.format(
+        deliveryQueue.enqueue(
             replaced,
+            payload: .retranscription(entryID: retranscribeEntryID),
+            cleanup: cleanupStep(for: replaced)
+        )
+
+        finishRetranscribe(success: true)
+        sttProvider.disconnect()
+    }
+
+    private func pasteRetranscribedText(_ text: String, entryID: UUID?) {
+        let formatted = TranscriptFormatter.format(
+            text,
             removeFillers: SettingsStore.shared.removeFillerWords,
             style: SettingsStore.shared.transcriptStyle,
             preservedTerms: SettingsStore.shared.sonioxTerms
         )
-        let pasteText = formatted.hasSuffix(" ") ? formatted : formatted + " "
+        let pasteText = TranscriptPasteSpacing.pasteText(
+            formatted,
+            addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription
+        )
         textPaster.paste(
             pasteText,
             observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled,
             keepsClipboardText: SettingsStore.shared.copyTranscriptToClipboard
         )
 
-        if let id = retranscribeEntryID,
+        if let id = entryID,
            var entry = historyStore.entries.first(where: { $0.id == id }) {
             entry.text = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
             entry.status = .succeeded
             try? historyStore.update(entry)
         }
-
-        finishRetranscribe(success: true)
-        sttProvider.disconnect()
     }
 
     private func finishRetranscribe(success: Bool) {
@@ -2132,13 +2280,14 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // A stored key macOS would not hand over: ask for it directly, rather
         // than sending the user to Settings to find a button.
-        if !hasAPIKeyForCurrentProvider() {
+        let provider = SettingsStore.shared.sttProvider
+        if provider.requiresAPIKey, !SettingsStore.shared.hasAPIKey(for: provider) {
             SettingsStore.shared.promptForKeychainAccessIfBlocked()
         }
 
-        guard hasAPIKeyForCurrentProvider() else {
-            Debug.log("startRecording() SKIPPED - no API key for \(SettingsStore.shared.sttProvider)")
-            openSettings()
+        guard isProviderReady() else {
+            Debug.log("startRecording() SKIPPED - \(provider) is not set up (API key or Local model)")
+            openSettingsForMissingProviderSetup()
             return
         }
 
@@ -2153,6 +2302,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         finalizeRequestedAt = nil
         cancelConnectionRecovery()
         statusItem.button?.image = recordingIcon
+        // A previous dictation still being cleaned pastes now, as is, before
+        // this session's state is reset.
+        deliveryQueue.flush()
+        TranscriptCleanupService.shared.prewarm()
         resetTranscriptSession()
         sessionAudioPCM.clear()
         uncommittedAudioPCM.clear()
@@ -2167,6 +2320,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appName = frontApp?.localizedName ?? ""
         let appIcon = frontApp?.icon
         sessionAppName = appName
+        sessionAppPID = frontApp?.processIdentifier
         subtitleOverlay.show(appName: appName, appIcon: appIcon)
         armEscapeCancel()
 
@@ -2256,6 +2410,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         sessionDiscarded = true
         isRecording = false
         cancelConnectionRecovery()
+        deliveryQueue.flush()
         resetTranscriptSession()
         sessionAudioPCM.clear()
         uncommittedAudioPCM.clear()
@@ -2309,6 +2464,13 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Settings
 
     @objc private func openSettings() {
+        showSettings(pane: nil)
+    }
+
+    private func showSettings(pane: SettingsPane?) {
+        if let pane {
+            SettingsPaneRequest.request(pane)
+        }
         if settingsWindow == nil {
             let hostingController = NSHostingController(rootView: SettingsView())
             let window = NSWindow(contentViewController: hostingController)
@@ -2458,7 +2620,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func showOnboarding() {
         if onboardingWindow == nil {
-            let hasAPIKey = hasAPIKeyForCurrentProvider()
+            let hasAPIKey = isProviderConfigured()
             let microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
             let accessibilityGranted = TextPaster.checkAccessibilityPermission()
             let startStep = PermissionSetup.startStep(

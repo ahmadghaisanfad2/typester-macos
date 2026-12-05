@@ -169,6 +169,8 @@ struct DictionaryPane: View {
             return "Words are replaced locally before paste. OpenRouter transcription does not receive dictionary hints."
         case .xai:
             return "Words are replaced locally before paste; correct terms are also sent to xAI as key-term hints."
+        case .local:
+            return "Words are replaced locally before paste; correct terms also prompt the on-device Whisper model."
         }
     }
 
@@ -278,12 +280,13 @@ struct AddTermView: View {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
+                .buttonStyle(.pill)
 
                 Button("Add") {
                     save()
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.pillProminent)
                 .disabled(trimmed.isEmpty)
             }
             .padding(12)

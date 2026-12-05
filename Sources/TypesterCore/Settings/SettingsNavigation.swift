@@ -7,6 +7,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case appearance
     case shortcuts
     case provider
+    case models
     case dictation
     case dictionary
     case permissions
@@ -25,6 +26,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case "keyboard", "hotkeys", "keyboardshortcuts", "keyboard-shortcuts": self = .shortcuts
         case "theme": self = .appearance
         case "donate", "donation", "sponsor": self = .support
+        case "local", "local-models", "downloads": self = .models
         default: return nil
         }
     }
@@ -35,6 +37,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: return "Appearance"
         case .shortcuts: return "Keyboard Shortcuts"
         case .provider: return "Provider"
+        case .models: return "Models"
         case .dictation: return "Dictation"
         case .dictionary: return "Dictionary"
         case .permissions: return "Permissions"
@@ -48,6 +51,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: return "circle.lefthalf.filled"
         case .shortcuts: return "command"
         case .provider: return "waveform"
+        case .models: return "cpu.fill"
         case .dictation: return "mic.fill"
         case .dictionary: return "text.book.closed.fill"
         case .permissions: return "hand.raised.fill"
@@ -61,6 +65,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: return Codex.Tile.indigo
         case .shortcuts: return Codex.Tile.teal
         case .provider: return Codex.Tile.purple
+        case .models: return Codex.Tile.green
         case .dictation: return Codex.Tile.red
         case .dictionary: return Codex.Tile.orange
         case .permissions: return Codex.Tile.blue
@@ -71,7 +76,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var group: SettingsPaneGroup {
         switch self {
         case .general, .appearance, .shortcuts: return .app
-        case .provider, .dictation, .dictionary: return .dictation
+        case .provider, .models, .dictation, .dictionary: return .dictation
         case .permissions, .support: return .system
         }
     }
@@ -108,9 +113,11 @@ enum SettingsAnchor: String, Hashable {
     // Keyboard Shortcuts
     case trigger, actions
     // Provider
-    case provider, model, apiKey
+    case provider, model, apiKey, localModel
+    // Models
+    case thisMac, localModels, cleanupModels, unavailableModels
     // Dictation
-    case transcription, voiceFocus
+    case transcription, cleanup, voiceFocus
     // Dictionary
     case learning, context, terms, corrections
     // Permissions
@@ -129,6 +136,29 @@ extension EnvironmentValues {
         get { self[SettingsHighlightedAnchorKey.self] }
         set { self[SettingsHighlightedAnchorKey.self] = newValue }
     }
+}
+
+// MARK: - Pane requests
+
+/// Lets code outside the Settings window (the app delegate) open a specific
+/// pane: kept until a Settings view picks it up, and broadcast for one that
+/// is already open.
+enum SettingsPaneRequest {
+    private(set) static var pending: SettingsPane?
+
+    static func request(_ pane: SettingsPane) {
+        pending = pane
+        NotificationCenter.default.post(name: .settingsPaneRequested, object: nil)
+    }
+
+    static func take() -> SettingsPane? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
+extension Notification.Name {
+    static let settingsPaneRequested = Notification.Name("settingsPaneRequested")
 }
 
 // MARK: - Navigator

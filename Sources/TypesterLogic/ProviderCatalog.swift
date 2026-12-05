@@ -5,7 +5,7 @@ import Foundation
 public extension STTProviderType {
     /// Display order: the recommended provider first.
     static var displayOrder: [STTProviderType] {
-        [.soniox, .deepgram, .openai, .xai, .openrouter]
+        [.soniox, .deepgram, .openai, .xai, .openrouter, .local]
     }
 
     /// The provider new users should pick.
@@ -26,6 +26,8 @@ public extension STTProviderType {
             return "Grok voice transcription, live or after you stop"
         case .openrouter:
             return "Many transcription models behind one key; text arrives after you stop"
+        case .local:
+            return "Whisper on your Mac: free, private, no API key. Text arrives after you stop"
         }
     }
 
@@ -37,6 +39,7 @@ public extension STTProviderType {
         case .openai: return URL(string: "https://platform.openai.com/api-keys")!
         case .xai: return URL(string: "https://console.x.ai/team/default/api-keys")!
         case .openrouter: return URL(string: "https://openrouter.ai/keys")!
+        case .local: return URL(string: "https://github.com/argmaxinc/WhisperKit")!
         }
     }
 
@@ -48,6 +51,7 @@ public extension STTProviderType {
         case .openai: return URL(string: "https://openai.com/api/pricing")!
         case .xai: return URL(string: "https://x.ai/api")!
         case .openrouter: return URL(string: "https://openrouter.ai/models")!
+        case .local: return URL(string: "https://github.com/argmaxinc/WhisperKit")!
         }
     }
 
@@ -58,7 +62,7 @@ public extension STTProviderType {
         switch self {
         case .soniox:
             return "A $1 top-up is enough to start: at $0.12 per hour of live dictation it covers about 8 hours, which lasts weeks of casual use."
-        case .deepgram, .openai, .xai, .openrouter:
+        case .deepgram, .openai, .xai, .openrouter, .local:
             return nil
         }
     }

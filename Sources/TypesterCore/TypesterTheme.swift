@@ -112,7 +112,7 @@ enum Codex {
 
     enum Metrics {
         /// Card corner radius.
-        static let cardRadius: CGFloat = 12
+        static let cardRadius: CGFloat = 16
         /// Leading/trailing padding inside card rows.
         static let rowInset: CGFloat = 14
         /// Sidebar width.

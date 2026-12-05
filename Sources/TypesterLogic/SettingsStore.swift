@@ -226,6 +226,59 @@ public class SettingsStore: ObservableObject {
         }
     }
 
+    /// Append one space after every pasted transcript, so the next dictation
+    /// or typing starts a new word. On by default: Alir has always done this.
+    public static let defaultAddSpaceAfterTranscription = true
+
+    @Published public var addSpaceAfterTranscription: Bool = SettingsStore.defaultAddSpaceAfterTranscription {
+        didSet {
+            UserDefaults.standard.set(addSpaceAfterTranscription, forKey: addSpaceAfterTranscriptionKey)
+        }
+    }
+
+    /// What cleans each finished transcript before pasting. Off by default:
+    /// on-device needs a downloaded model, cloud sends the text to a provider,
+    /// and both add a short wait.
+    public static let defaultCleanupEngine: CleanupEngine = .off
+
+    @Published public var cleanupEngine: CleanupEngine = SettingsStore.defaultCleanupEngine {
+        didSet {
+            UserDefaults.standard.set(cleanupEngine.rawValue, forKey: cleanupEngineKey)
+        }
+    }
+
+    /// True when any cleanup engine is chosen.
+    public var cleanupEnabled: Bool { cleanupEngine != .off }
+
+    /// Provider used when `cleanupEngine` is `.cloud`; its saved dictation key is reused.
+    @Published public var cleanupCloudProvider: CloudCleanupProvider = .openai {
+        didSet {
+            UserDefaults.standard.set(cleanupCloudProvider.rawValue, forKey: cleanupCloudProviderKey)
+        }
+    }
+
+    /// Chosen cloud cleanup model per provider (raw value → model id). A
+    /// provider without an entry uses its default model.
+    @Published public private(set) var cleanupCloudModelIDs: [String: String] = [:] {
+        didSet {
+            UserDefaults.standard.set(cleanupCloudModelIDs, forKey: cleanupCloudModelsKey)
+        }
+    }
+
+    public func cleanupCloudModelID(for provider: CloudCleanupProvider) -> String {
+        provider.model(for: cleanupCloudModelIDs[provider.rawValue]).id
+    }
+
+    /// Stores the model for `provider`; a blank id restores the default.
+    public func setCleanupCloudModelID(_ id: String, for provider: CloudCleanupProvider) {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == provider.defaultModelID {
+            cleanupCloudModelIDs[provider.rawValue] = nil
+        } else {
+            cleanupCloudModelIDs[provider.rawValue] = trimmed
+        }
+    }
+
     /// Strip hesitation fillers (uh, um, you know, …) before pasting.
     @Published public var removeFillerWords: Bool = true {
         didSet {
@@ -327,6 +380,12 @@ public class SettingsStore: ObservableObject {
     private let pasteOnPauseKey = "pasteOnPause"
     private let copyTranscriptToClipboardKey = "copyTranscriptToClipboard"
     private let removeFillerWordsKey = "removeFillerWords"
+    private let addSpaceAfterTranscriptionKey = "addSpaceAfterTranscription"
+    /// The on/off switch from before the cloud option; read once to migrate.
+    private let legacyCleanupEnabledKey = "dictationCleanupEnabled"
+    private let cleanupEngineKey = "dictationCleanupEngine"
+    private let cleanupCloudProviderKey = "dictationCleanupCloudProvider"
+    private let cleanupCloudModelsKey = "dictationCleanupCloudModels"
     private let transcriptStyleKey = "transcriptStyle"
     private let showFloatingPillKey = "showFloatingPill"
     private let pillEdgeKey = "pillEdge"
@@ -685,6 +744,23 @@ public class SettingsStore: ObservableObject {
         if UserDefaults.standard.object(forKey: removeFillerWordsKey) != nil {
             removeFillerWords = UserDefaults.standard.bool(forKey: removeFillerWordsKey)
         }
+        if UserDefaults.standard.object(forKey: addSpaceAfterTranscriptionKey) != nil {
+            addSpaceAfterTranscription = UserDefaults.standard.bool(forKey: addSpaceAfterTranscriptionKey)
+        }
+        if let raw = UserDefaults.standard.string(forKey: cleanupEngineKey),
+           let engine = CleanupEngine(rawValue: raw) {
+            cleanupEngine = engine
+        } else if UserDefaults.standard.bool(forKey: legacyCleanupEnabledKey) {
+            // The old switch only ever meant the on-device model.
+            cleanupEngine = .onDevice
+        }
+        if let raw = UserDefaults.standard.string(forKey: cleanupCloudProviderKey),
+           let provider = CloudCleanupProvider(rawValue: raw) {
+            cleanupCloudProvider = provider
+        }
+        if let models = UserDefaults.standard.dictionary(forKey: cleanupCloudModelsKey) as? [String: String] {
+            cleanupCloudModelIDs = models
+        }
         if UserDefaults.standard.object(forKey: showFloatingPillKey) != nil {
             showFloatingPill = UserDefaults.standard.bool(forKey: showFloatingPillKey)
         }
@@ -712,7 +788,16 @@ public class SettingsStore: ObservableObject {
     /// True when a key is stored for `provider`, answered without Keychain
     /// access. The UI asks this on every render.
     public func hasAPIKey(for provider: STTProviderType) -> Bool {
-        configuredAccounts.contains(keychainAccount(for: provider))
+        guard let account = keychainAccount(for: provider) else { return false }
+        return configuredAccounts.contains(account)
+    }
+
+    /// True when `provider` can transcribe right now: a saved API key for the
+    /// cloud providers, an installed active model for Local.
+    public func isProviderReady(_ provider: STTProviderType) -> Bool {
+        provider.requiresAPIKey
+            ? hasAPIKey(for: provider)
+            : LocalModelStore.shared.activeModelFolder != nil
     }
 
     /// True when stored keys exist but macOS has not authorised this build to
@@ -723,18 +808,19 @@ public class SettingsStore: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: keychainAccessBlockedKey) }
     }
 
-    private func keychainAccount(for provider: STTProviderType) -> String {
+    private func keychainAccount(for provider: STTProviderType) -> String? {
         switch provider {
         case .soniox: return sonioxKeychainAccount
         case .deepgram: return deepgramKeychainAccount
         case .openai: return openaiKeychainAccount
         case .openrouter: return openrouterKeychainAccount
         case .xai: return xaiKeychainAccount
+        case .local: return nil
         }
     }
 
     private var legacyKeychainAccounts: [String] {
-        STTProviderType.allCases.map(keychainAccount(for:))
+        STTProviderType.allCases.compactMap(keychainAccount(for:))
     }
 
     /// The keys, read from the Keychain at most once per process and then held.

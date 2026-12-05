@@ -31,15 +31,20 @@ UNIVERSAL_BIN="$BUILD_DIR/typester"
 cd "$PROJECT_DIR"
 mkdir -p "$BUILD_DIR"
 
+# llama.cpp for on-device dictation cleanup, linked statically (see the script).
+# Cached after the first run. --manifest-cache none makes SwiftPM re-read
+# Package.swift, which only links llama.cpp when the XCFramework exists.
+"$SCRIPT_DIR/build-llama.sh"
+
 # Newer SwiftPM/Xcode write a single .build/release/typester and overwrite it per
 # --arch build, so copy each arch aside before the next build.
 
 echo "==> Building release binary for arm64..."
-swift build -c release --arch arm64 --product typester
+swift build -c release --arch arm64 --product typester --manifest-cache none
 cp -f "$PROJECT_DIR/.build/release/typester" "$ARM64_BIN"
 
 echo "==> Building release binary for x86_64..."
-if swift build -c release --arch x86_64 --product typester; then
+if swift build -c release --arch x86_64 --product typester --manifest-cache none; then
     cp -f "$PROJECT_DIR/.build/release/typester" "$X86_BIN"
     echo "==> Creating universal binary..."
     lipo -create "$ARM64_BIN" "$X86_BIN" -output "$UNIVERSAL_BIN"

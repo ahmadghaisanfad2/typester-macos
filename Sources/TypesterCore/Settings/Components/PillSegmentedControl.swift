@@ -31,7 +31,8 @@ struct PillSegmentedControl<Option: Hashable>: View {
             if reduceMotion {
                 selection = option.value
             } else {
-                withAnimation(Codex.Motion.quick) { selection = option.value }
+                // Springy thumb slide, matching the bubble motion elsewhere.
+                withAnimation(Bubble.Motion.hover) { selection = option.value }
             }
         } label: {
             Text(option.label)
@@ -45,14 +46,21 @@ struct PillSegmentedControl<Option: Hashable>: View {
                 .background {
                     if isActive {
                         Capsule(style: .continuous)
-                            .fill(Codex.segmentThumb)
+                            .fill(LinearGradient(colors: [Bubble.faceTop, Bubble.faceBottom], startPoint: .top, endPoint: .bottom))
+                            .overlay(
+                                Capsule(style: .continuous).stroke(
+                                    LinearGradient(colors: [Bubble.rim, .clear], startPoint: .top, endPoint: .center),
+                                    lineWidth: 1
+                                )
+                            )
                             .shadow(color: Color.black.opacity(0.14), radius: 1.5, y: 0.5)
+                            .shadow(color: Bubble.shadowFar, radius: 4, y: 2)
                             .matchedGeometryEffect(id: "thumb", in: thumbNamespace)
                     }
                 }
                 .contentShape(Capsule())
         }
-        .focuslessButton()
+        .bubblePressButton(scale: 0.96)
         .accessibilityLabel(option.label)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
