@@ -288,6 +288,7 @@ This project is not affiliated with, endorsed by, or sponsored by Soniox, Deepgr
 MIT License
 
 Copyright (c) 2026 Nick Ustinov
+Copyright (c) 2026 Ahmad Ghaisan Fadfad
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
