@@ -1,0 +1,109 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+    .lang-step {
+      position: absolute;
+      left: 120px;
+      font-size: 100px;
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 1;
+    }
+    #lang-s1 { top: 300px; }
+    #lang-s2 { top: 412px; }
+    #lang-s3 { top: 524px; }
+    .grad {
+      background: linear-gradient(90deg, #5b8cff, #7c5cff 35%, #c45cff 62%, #ff6b9d 88%, #ffb86b);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .lang-pill {
+      position: absolute;
+      left: 120px;
+      height: 116px;
+      border-radius: 58px;
+      background: #fcfbff;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      box-shadow: 0 18px 44px rgba(30, 20, 60, 0.14), 0 2px 6px rgba(30, 20, 60, 0.07);
+      overflow: hidden;
+    }
+    #lang-p1 { top: 700px; }
+    #lang-p2 { top: 862px; }
+    #lang-p3 { top: 1024px; }
+    .lang-in {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      height: 100%;
+      padding: 0 38px 0 26px;
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .lang-in img { width: 62px; height: 62px; }
+    .lang-in span { color: #6e6e73; }
+    .lang-bloom { position: absolute; inset: 0; }
+    .lang-lobe {
+      position: absolute;
+      bottom: -96px;
+      width: 36%;
+      height: 176px;
+      border-radius: 50%;
+      transform-origin: 50% 100%;
+    }
+    .l1 { left: 16%; background: radial-gradient(closest-side, rgba(91,140,255,.85), rgba(91,140,255,.6) 45%, rgba(91,140,255,0)); }
+    .l2 { left: 27%; background: radial-gradient(closest-side, rgba(124,92,255,.85), rgba(124,92,255,.6) 45%, rgba(124,92,255,0)); }
+    .l3 { left: 36%; background: radial-gradient(closest-side, rgba(196,92,255,.85), rgba(196,92,255,.6) 45%, rgba(196,92,255,0)); }
+    .l4 { left: 46%; background: radial-gradient(closest-side, rgba(255,107,157,.85), rgba(255,107,157,.6) 45%, rgba(255,107,157,0)); }
+    .l5 { left: 56%; background: radial-gradient(closest-side, rgba(255,184,107,.85), rgba(255,184,107,.6) 45%, rgba(255,184,107,0)); }
+  </style>
+  <div id="root" data-composition-id="lang" data-width="1080" data-height="1920">
+    <div id="lang-s1" class="lang-step">Indonesia.</div>
+    <div id="lang-s2" class="lang-step">English.</div>
+    <div id="lang-s3" class="lang-step"><span class="grad">Campur.</span></div>
+
+    <div id="lang-p1" class="lang-pill">
+      <div class="lang-bloom"><div class="lang-lobe l1"></div><div class="lang-lobe l2"></div><div class="lang-lobe l3"></div><div class="lang-lobe l4"></div><div class="lang-lobe l5"></div></div>
+      <div class="lang-in"><img src="assets/icons/whatsapp.png" alt="" /><span>Nanti aku kabarin lagi ya</span></div>
+    </div>
+    <div id="lang-p2" class="lang-pill">
+      <div class="lang-bloom"><div class="lang-lobe l1"></div><div class="lang-lobe l2"></div><div class="lang-lobe l3"></div><div class="lang-lobe l4"></div><div class="lang-lobe l5"></div></div>
+      <div class="lang-in"><img src="assets/icons/mail.png" alt="" /><span>Let’s ship it on Friday</span></div>
+    </div>
+    <div id="lang-p3" class="lang-pill">
+      <div class="lang-bloom"><div class="lang-lobe l1"></div><div class="lang-lobe l2"></div><div class="lang-lobe l3"></div><div class="lang-lobe l4"></div><div class="lang-lobe l5"></div></div>
+      <div class="lang-in"><img src="assets/icons/messages.png" alt="" /><span>Sorry, meeting-nya mundur ya</span></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      const beats = [
+        ["#lang-s1", "#lang-p1", 0.36],
+        ["#lang-s2", "#lang-p2", 0.99],
+        ["#lang-s3", "#lang-p3", 1.59],
+      ];
+      beats.forEach(([step, pill, t], k) => {
+        tl.fromTo(step, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, t);
+        if (k > 0) tl.to(beats[k - 1][0], { color: "#a6a6ae", duration: 0.3 }, t);
+        tl.fromTo(pill, { opacity: 0, y: 24, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "back.out(1.4)" }, t + 0.06);
+        const lobes = document.querySelectorAll(pill + " .lang-lobe");
+        tl.fromTo(lobes, { scaleY: 0.2 }, { scaleY: 1, duration: 0.45, ease: "power3.out", stagger: 0.03 }, t + 0.1);
+        tl.to(lobes, { scaleY: 0.35, duration: 0.5, ease: "sine.inOut", stagger: 0.03 }, t + 0.75);
+        tl.to(pill + " .lang-in span", { color: "#1d1d1f", duration: 0.3 }, t + 0.45);
+      });
+      tl.to("#lang-s1, #lang-s2, #lang-s3, .lang-pill", { opacity: 0, duration: 0.2, ease: "power2.in" }, 2.8);
+      window.__timelines["lang"] = tl;
+    })();
+  </script>
+</template>

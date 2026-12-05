@@ -1,0 +1,121 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+    .grad {
+      background: linear-gradient(90deg, #5b8cff, #7c5cff 35%, #c45cff 62%, #ff6b9d 88%, #ffb86b);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    #free-big {
+      position: absolute;
+      left: 112px;
+      top: 320px;
+      font-size: 236px;
+      font-weight: 900;
+      letter-spacing: -0.06em;
+      line-height: 1;
+      padding-right: 20px;
+      transform-origin: 0% 80%;
+    }
+    #free-os {
+      position: absolute;
+      left: 120px;
+      top: 590px;
+      font-size: 96px;
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 1;
+    }
+    #free-line {
+      position: absolute;
+      left: 120px;
+      top: 730px;
+      width: 700px;
+      font-size: 50px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      color: #6e6e73;
+    }
+    #free-line b { color: #1d1d1f; }
+    #free-card {
+      position: absolute;
+      left: 120px;
+      top: 920px;
+      width: 660px;
+      background: #fff;
+      border-radius: 28px;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      box-shadow: 0 24px 60px rgba(24, 18, 48, 0.1);
+      padding: 36px 36px 38px;
+      display: flex;
+      gap: 26px;
+    }
+    .free-tile {
+      flex: none;
+      width: 100px;
+      height: 100px;
+      border-radius: 24px;
+      background: linear-gradient(160deg, #ff7aa8, #ff2f6e);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .free-tile svg { width: 58px; height: 58px; }
+    .free-txt h3 {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 4px 0 10px;
+    }
+    .free-txt p {
+      font-size: 28px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: #55555b;
+    }
+    #free-mark {
+      color: #1d1d1f;
+      font-weight: 700;
+      background-image: linear-gradient(rgba(124, 92, 255, 0.2), rgba(124, 92, 255, 0.2));
+      background-repeat: no-repeat;
+      background-size: 0% 100%;
+      border-radius: 6px;
+    }
+  </style>
+  <div id="root" data-composition-id="free" data-width="1080" data-height="1920">
+    <div id="free-big"><span class="grad">Gratis.</span></div>
+    <div id="free-os">Open source.</div>
+    <div id="free-line">Kamu cuma bayar <b>layanan suaranya</b>, langsung ke provider.</div>
+    <div id="free-card">
+      <div class="free-tile">
+        <svg viewBox="0 0 24 24" fill="#fff"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.5 1.1 4.3 2.4h2c.8-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>
+      </div>
+      <div class="free-txt">
+        <h3>Alir is free and open source</h3>
+        <p>No subscription and no account — <span id="free-mark">you only pay your speech provider.</span></p>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#free-big", { opacity: 0, scale: 0.82 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.5)" }, 0.2);
+      tl.fromTo("#free-os", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 0.92);
+      tl.fromTo("#free-line", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 1.68);
+      tl.fromTo("#free-card", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 1.9);
+      tl.to("#free-mark", { backgroundSize: "100% 100%", duration: 0.6, ease: "power2.inOut" }, 2.6);
+      tl.to("#free-big, #free-os, #free-line", { x: -60, opacity: 0, duration: 0.26, ease: "power2.in", stagger: 0.03 }, 4.02);
+      tl.to("#free-card", { y: 40, opacity: 0, duration: 0.26, ease: "power2.in" }, 4.04);
+      window.__timelines["free"] = tl;
+    })();
+  </script>
+</template>

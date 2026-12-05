@@ -1,0 +1,143 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+    #hook-h1 {
+      position: absolute;
+      left: 120px;
+      top: 330px;
+      font-size: 150px;
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 0.98;
+    }
+    #hook-sub {
+      position: absolute;
+      left: 120px;
+      top: 672px;
+      width: 768px;
+      font-size: 54px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      color: #6e6e73;
+    }
+    #hook-sub b {
+      color: #1d1d1f;
+    }
+    #hook-card {
+      position: absolute;
+      left: 120px;
+      top: 860px;
+      width: 660px;
+      height: 330px;
+      background: #fff;
+      border-radius: 28px;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      box-shadow: 0 24px 60px rgba(24, 18, 48, 0.1);
+      padding: 34px 40px;
+    }
+    .hook-head {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    }
+    .hook-head img {
+      width: 56px;
+      height: 56px;
+    }
+    .hook-head span {
+      font-size: 32px;
+      font-weight: 700;
+    }
+    .hook-head em {
+      margin-left: auto;
+      font-style: normal;
+      font-size: 28px;
+      font-weight: 700;
+      color: #6e6e73;
+    }
+    #hook-typed {
+      margin-top: 30px;
+      font-size: 46px;
+      font-weight: 400;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      white-space: pre-wrap;
+    }
+    #hook-typed .ch {
+      display: none;
+    }
+    #hook-caret {
+      display: inline-block;
+      width: 4px;
+      height: 52px;
+      margin-left: 2px;
+      vertical-align: -8px;
+      background: #c45cff;
+      border-radius: 2px;
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1080" data-height="1920">
+    <div id="hook-h1">Capek<br />ngetik?</div>
+    <div id="hook-sub">Pikiran kamu <b>lebih cepat</b> dari jari.</div>
+    <div id="hook-card">
+      <div class="hook-head">
+        <img src="assets/icons/notes.png" alt="" />
+        <span>Catatan</span>
+        <em>Hari ini</em>
+      </div>
+      <div id="hook-typed"><span id="hook-caret"></span></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // Slow, hesitant typing with a typo and two backspaces ("<").
+      const seq = "Halo tim, besok rpa<<apat j";
+      const gaps = [0.15, 0.19, 0.12, 0.24, 0.14, 0.18, 0.13, 0.27];
+      const box = document.getElementById("hook-typed");
+      const caret = document.getElementById("hook-caret");
+      const stack = [];
+      let t = 0.32;
+      let i = 0;
+      for (const c of seq) {
+        if (c === "<") {
+          t += i > 0 && seq[i - 1] !== "<" ? 0.38 : 0.16; // a pause before noticing the typo
+          const last = stack.pop();
+          tl.set(last, { display: "none" }, t);
+        } else {
+          const s = document.createElement("span");
+          s.className = "ch";
+          s.textContent = c;
+          box.insertBefore(s, caret);
+          stack.push(s);
+          tl.set(s, { display: "inline" }, t);
+          t += gaps[i % gaps.length];
+        }
+        i++;
+      }
+      // Caret blinks while waiting; finite repeats only.
+      tl.fromTo(caret, { opacity: 1 }, { opacity: 0.15, duration: 0.3, ease: "steps(1)", repeat: 13, yoyo: true }, 0.2);
+
+      // "Pikiran kamu lebih cepat dari jari." lands on "pikiran".
+      tl.fromTo("#hook-sub", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 2.42);
+
+      // Exit into the reveal.
+      tl.to("#hook-h1", { x: -80, opacity: 0, duration: 0.28, ease: "power2.in" }, 4.58);
+      tl.to("#hook-sub", { x: -60, opacity: 0, duration: 0.28, ease: "power2.in" }, 4.6);
+      tl.to("#hook-card", { y: 60, scale: 0.94, opacity: 0, duration: 0.28, ease: "power2.in" }, 4.6);
+
+      window.__timelines["hook"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,268 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+    .demo-step {
+      position: absolute;
+      left: 120px;
+      font-size: 100px;
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 1;
+    }
+    #demo-s1 { top: 300px; }
+    #demo-s2 { top: 412px; }
+    #demo-s3 { top: 524px; }
+    #demo-key {
+      position: absolute;
+      left: 452px;
+      top: 290px;
+      width: 124px;
+      height: 116px;
+      background: #fff;
+      border-radius: 22px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 7px 0 #d6d6de, 0 16px 30px rgba(24, 18, 48, 0.14);
+    }
+    #demo-key b {
+      position: absolute;
+      right: 16px;
+      top: 12px;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    #demo-key svg {
+      position: absolute;
+      left: 16px;
+      bottom: 14px;
+      width: 34px;
+      height: 34px;
+    }
+    #demo-pill-shadow,
+    #demo-pill {
+      position: absolute;
+      left: 120px;
+      top: 700px;
+      width: 768px;
+      height: 132px;
+      border-radius: 66px;
+    }
+    #demo-pill-shadow {
+      background: #fcfbff;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      box-shadow: 0 18px 48px rgba(30, 20, 60, 0.16), 0 2px 6px rgba(30, 20, 60, 0.08);
+    }
+    #demo-pill {
+      background: #fcfbff;
+      overflow: hidden;
+    }
+    .demo-bloom {
+      position: absolute;
+      inset: 0;
+    }
+    .demo-lobe {
+      position: absolute;
+      bottom: -104px;
+      width: 270px;
+      height: 196px;
+      border-radius: 50%;
+      transform-origin: 50% 100%;
+    }
+    #demo-start {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    #demo-start img,
+    #demo-live img {
+      width: 66px;
+      height: 66px;
+    }
+    #demo-live {
+      position: absolute;
+      left: 40px;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    #demo-live .w {
+      display: inline-block;
+      margin-right: 10px;
+      color: #6e6e73;
+    }
+    #demo-card {
+      position: absolute;
+      left: 120px;
+      top: 900px;
+      width: 660px;
+      height: 310px;
+      background: #fff;
+      border-radius: 28px;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      box-shadow: 0 24px 60px rgba(24, 18, 48, 0.1);
+      padding: 34px 40px;
+    }
+    .demo-head {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    }
+    .demo-head img { width: 56px; height: 56px; }
+    .demo-head span { font-size: 32px; font-weight: 700; }
+    .demo-head em {
+      margin-left: auto;
+      font-style: normal;
+      font-size: 28px;
+      font-weight: 700;
+      color: #6e6e73;
+    }
+    #demo-body {
+      margin-top: 30px;
+      font-size: 46px;
+      font-weight: 400;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    #demo-pasted {
+      border-radius: 8px;
+      padding: 0 4px;
+      margin-left: -4px;
+    }
+    #demo-caret {
+      display: inline-block;
+      width: 4px;
+      height: 52px;
+      margin-left: 2px;
+      vertical-align: -8px;
+      background: #c45cff;
+      border-radius: 2px;
+    }
+  </style>
+  <div id="root" data-composition-id="demo" data-width="1080" data-height="1920">
+    <div id="demo-s1" class="demo-step">Tahan</div>
+    <div id="demo-key">
+      <b>fn</b>
+      <svg viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9.5" />
+        <ellipse cx="12" cy="12" rx="4.2" ry="9.5" />
+        <path d="M2.5 12h19M4.2 7h15.6M4.2 17h15.6" />
+      </svg>
+    </div>
+    <div id="demo-s2" class="demo-step">Bicara.</div>
+    <div id="demo-s3" class="demo-step">Lepas.</div>
+
+    <div id="demo-pill-shadow"></div>
+    <div id="demo-pill">
+      <div class="demo-bloom">
+        <div class="demo-lobe" style="left: 17%; background: radial-gradient(closest-side, rgba(91,140,255,.8), rgba(91,140,255,.55) 45%, rgba(91,140,255,0))"></div>
+        <div class="demo-lobe" style="left: 28%; background: radial-gradient(closest-side, rgba(124,92,255,.8), rgba(124,92,255,.55) 45%, rgba(124,92,255,0))"></div>
+        <div class="demo-lobe" style="left: 37%; background: radial-gradient(closest-side, rgba(196,92,255,.8), rgba(196,92,255,.55) 45%, rgba(196,92,255,0))"></div>
+        <div class="demo-lobe" style="left: 47%; background: radial-gradient(closest-side, rgba(255,107,157,.8), rgba(255,107,157,.55) 45%, rgba(255,107,157,0))"></div>
+        <div class="demo-lobe" style="left: 57%; background: radial-gradient(closest-side, rgba(255,184,107,.8), rgba(255,184,107,.55) 45%, rgba(255,184,107,0))"></div>
+      </div>
+      <div id="demo-start"><img src="assets/alir-icon.png" alt="" />Alir</div>
+      <div id="demo-live">
+        <img src="assets/icons/notes.png" alt="" />
+        <span><span class="w">Rapat</span><span class="w">jam</span><span class="w">9,</span><span class="w">jangan</span><span class="w">telat</span><span class="w">ya.</span></span>
+      </div>
+    </div>
+
+    <div id="demo-card">
+      <div class="demo-head">
+        <img src="assets/icons/notes.png" alt="" />
+        <span>Catatan</span>
+        <em>Hari ini</em>
+      </div>
+      <div id="demo-body"><span id="demo-pasted">Rapat jam 9, jangan telat ya.</span><span id="demo-caret"></span></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      const W = 768, START = 300, INSET = (W - START) / 2;
+      const lobes = gsap.utils.toArray("#demo-pill .demo-lobe");
+      const words = gsap.utils.toArray("#demo-live .w");
+
+      // "Tahan" + the fn key
+      tl.fromTo("#demo-s1", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 0.04);
+      tl.fromTo("#demo-key", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" }, 0.1);
+      tl.to("#demo-key", { y: 7, boxShadow: "0 0px 0 #d6d6de, 0 6px 14px rgba(24,18,48,0.12)", duration: 0.08, ease: "power2.out" }, 0.44);
+
+      // Card waits below, empty, with its caret
+      tl.fromTo("#demo-card", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.2);
+      tl.set("#demo-pasted", { display: "none" }, 0);
+      tl.fromTo("#demo-caret", { opacity: 1 }, { opacity: 0.15, duration: 0.3, ease: "steps(1)", repeat: 7, yoyo: true }, 0.3);
+
+      // The pill appears in its start state: icon + name, centred
+      tl.set("#demo-pill", { clipPath: `inset(0px ${INSET}px 0px ${INSET}px round 66px)` }, 0);
+      tl.set("#demo-pill-shadow", { scaleX: START / W }, 0);
+      tl.set(".demo-bloom", { opacity: 0 }, 0);
+      tl.set(lobes, { scaleY: 0.25 }, 0);
+      tl.set("#demo-live", { opacity: 0 }, 0);
+      tl.fromTo(["#demo-pill", "#demo-pill-shadow"], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" }, 0.5);
+
+      // "Bicara." — the pill grows with the words, bloom rises from the bottom centre
+      tl.fromTo("#demo-s2", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 0.96);
+      tl.to("#demo-s1", { color: "#a6a6ae", duration: 0.3 }, 0.96);
+      tl.to("#demo-pill", { clipPath: "inset(0px 0px 0px 0px round 66px)", duration: 0.5, ease: "power3.out" }, 0.98);
+      tl.to("#demo-pill-shadow", { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.98);
+      tl.to("#demo-start", { opacity: 0, duration: 0.15 }, 0.98);
+      tl.to("#demo-live", { opacity: 1, duration: 0.2 }, 1.05);
+      tl.to(".demo-bloom", { opacity: 1, duration: 0.3 }, 1.0);
+      lobes.forEach((l, k) => {
+        tl.to(l, { scaleY: 1, duration: 0.55, ease: "power3.out" }, 1.0 + k * 0.03);
+        tl.to(l, { scaleY: 0.82, x: (k % 2 ? 14 : -14), duration: 0.32, ease: "sine.inOut", repeat: 1, yoyo: true }, 1.6 + k * 0.05);
+      });
+      words.forEach((w, k) => {
+        const t = 1.06 + k * 0.15;
+        tl.fromTo(w, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.22, ease: "power3.out" }, t);
+        tl.to(w, { color: "#1d1d1f", duration: 0.25 }, t + 0.3);
+      });
+
+      // "Lepas." — key up, bloom settles, the text is pasted
+      tl.fromTo("#demo-s3", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 1.97);
+      tl.to("#demo-s2", { color: "#a6a6ae", duration: 0.3 }, 1.97);
+      tl.to("#demo-key", { y: 0, boxShadow: "0 7px 0 #d6d6de, 0 16px 30px rgba(24,18,48,0.14)", duration: 0.1, ease: "power2.out" }, 2.02);
+      tl.to(lobes, { scaleY: 0.2, duration: 0.25, ease: "power2.in" }, 2.05);
+      tl.to(".demo-bloom", { opacity: 0, duration: 0.25 }, 2.1);
+      tl.to("#demo-live", { y: 40, opacity: 0, duration: 0.25, ease: "power2.in" }, 2.3);
+      tl.to("#demo-pill", { clipPath: `inset(0px ${INSET}px 0px ${INSET}px round 66px)`, opacity: 0, duration: 0.3, ease: "power2.in" }, 2.3);
+      tl.to("#demo-pill-shadow", { scaleX: START / W, opacity: 0, duration: 0.3, ease: "power2.in" }, 2.3);
+
+      // "teksnya langsung muncul": the whole sentence lands at once
+      tl.set("#demo-pasted", { display: "inline" }, 2.5);
+      tl.fromTo("#demo-pasted", { backgroundColor: "rgba(124,92,255,0.22)" }, { backgroundColor: "rgba(124,92,255,0)", duration: 1.0, ease: "power2.out" }, 2.5);
+      tl.fromTo("#demo-card", { scale: 1 }, { scale: 1.03, duration: 0.12, ease: "power2.out", yoyo: true, repeat: 1 }, 2.5);
+
+      // Exit
+      tl.to("#demo-s1, #demo-s2, #demo-s3, #demo-key", { x: -60, opacity: 0, duration: 0.26, ease: "power2.in", stagger: 0.03 }, 3.92);
+      tl.to("#demo-card", { scale: 0.92, opacity: 0, duration: 0.26, ease: "power2.in" }, 3.94);
+
+      window.__timelines["demo"] = tl;
+    })();
+  </script>
+</template>

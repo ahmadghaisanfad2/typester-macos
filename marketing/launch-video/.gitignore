@@ -1,0 +1,10 @@
+# HyperFrames caches and render artifacts
+.media/
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+.claude/
+
+# Music and sound effects come from the HeyGen catalog: licensed for use in the
+# rendered video, not for redistribution. Re-fetch them before re-rendering (see README.md).
+assets/audio/

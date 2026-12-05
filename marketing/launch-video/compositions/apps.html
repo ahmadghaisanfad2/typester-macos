@@ -1,0 +1,63 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+    #apps-h1 {
+      position: absolute;
+      left: 120px;
+      top: 300px;
+      font-size: 104px;
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 1;
+    }
+    .grad {
+      background: linear-gradient(90deg, #5b8cff, #7c5cff 35%, #c45cff 62%, #ff6b9d 88%, #ffb86b);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    #apps-grid {
+      position: absolute;
+      left: 112px;
+      top: 620px;
+      display: grid;
+      grid-template-columns: repeat(3, 180px);
+      gap: 42px 44px;
+    }
+    #apps-grid img {
+      width: 180px;
+      height: 180px;
+      display: block;
+    }
+  </style>
+  <div id="root" data-composition-id="apps" data-width="1080" data-height="1920">
+    <div id="apps-h1">Di aplikasi<br /><span class="grad">apa pun.</span></div>
+    <div id="apps-grid">
+      <img src="assets/icons/notes.png" alt="Notes" />
+      <img src="assets/icons/whatsapp.png" alt="WhatsApp" />
+      <img src="assets/icons/mail.png" alt="Mail" />
+      <img src="assets/icons/messages.png" alt="Messages" />
+      <img src="assets/icons/notion.png" alt="Notion" />
+      <img src="assets/icons/safari.png" alt="Safari" />
+      <img src="assets/icons/telegram.png" alt="Telegram" />
+      <img src="assets/icons/pages.png" alt="Pages" />
+      <img src="assets/icons/visual-studio-code.png" alt="VS Code" />
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#apps-h1", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, 0.0);
+      tl.fromTo("#apps-grid img", { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.7)", stagger: 0.035 }, 0.08);
+      tl.to("#apps-h1, #apps-grid", { opacity: 0, duration: 0.16, ease: "power2.in" }, 1.08);
+      window.__timelines["apps"] = tl;
+    })();
+  </script>
+</template>

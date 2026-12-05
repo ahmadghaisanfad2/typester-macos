@@ -1,0 +1,76 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+    #reveal-kenalin {
+      position: absolute;
+      left: 120px;
+      top: 420px;
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #6e6e73;
+    }
+    #reveal-icon {
+      position: absolute;
+      left: 92px;
+      top: 520px;
+      width: 330px;
+      height: 330px;
+    }
+    #reveal-word {
+      position: absolute;
+      left: 434px;
+      top: 566px;
+      font-size: 214px;
+      font-weight: 900;
+      letter-spacing: -0.055em;
+      line-height: 1;
+    }
+    #reveal-bloom {
+      position: absolute;
+      left: -200px;
+      top: 1380px;
+      width: 1480px;
+      height: 900px;
+    }
+    .rv-lobe {
+      position: absolute;
+      bottom: -260px;
+      width: 760px;
+      height: 900px;
+      border-radius: 50%;
+    }
+  </style>
+  <div id="root" data-composition-id="reveal" data-width="1080" data-height="1920">
+    <div id="reveal-bloom">
+      <div class="rv-lobe" style="left: 120px; background: radial-gradient(closest-side, rgba(91,140,255,.55), rgba(91,140,255,.30) 45%, rgba(91,140,255,0))"></div>
+      <div class="rv-lobe" style="left: 280px; background: radial-gradient(closest-side, rgba(124,92,255,.55), rgba(124,92,255,.30) 45%, rgba(124,92,255,0))"></div>
+      <div class="rv-lobe" style="left: 400px; background: radial-gradient(closest-side, rgba(196,92,255,.5), rgba(196,92,255,.28) 45%, rgba(196,92,255,0))"></div>
+      <div class="rv-lobe" style="left: 540px; background: radial-gradient(closest-side, rgba(255,107,157,.5), rgba(255,107,157,.28) 45%, rgba(255,107,157,0))"></div>
+      <div class="rv-lobe" style="left: 680px; background: radial-gradient(closest-side, rgba(255,184,107,.5), rgba(255,184,107,.28) 45%, rgba(255,184,107,0))"></div>
+    </div>
+    <div id="reveal-kenalin">Kenalin,</div>
+    <img id="reveal-icon" src="assets/alir-icon.png" alt="Alir" />
+    <div id="reveal-word">Alir</div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#reveal-bloom", { y: 360, opacity: 0 }, { y: 0, opacity: 1, duration: 1.1, ease: "power3.out" }, 0);
+      tl.fromTo("#reveal-kenalin", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 0.02);
+      tl.fromTo("#reveal-icon", { scale: 0.35, rotation: -12, opacity: 0 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.6, ease: "back.out(1.6)" }, 0.08);
+      tl.fromTo("#reveal-word", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "expo.out" }, 0.96);
+      // Hand off: everything lifts toward the pill in the next shot.
+      tl.to("#reveal-kenalin, #reveal-word", { opacity: 0, duration: 0.2, ease: "power2.in" }, 1.4);
+      tl.to("#reveal-icon", { scale: 0.4, y: 180, x: 260, opacity: 0, duration: 0.2, ease: "power2.in" }, 1.4);
+      window.__timelines["reveal"] = tl;
+    })();
+  </script>
+</template>
