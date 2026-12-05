@@ -1,0 +1,13 @@
+# The landing page at alir.fadfad.my.id. It is plain static files in site/,
+# so there is no build command. Netlify skips the deploy when a push changes
+# nothing under site/, so app commits don't redeploy the page.
+# Release data (version, download link, changelog) is fetched live from the
+# GitHub Releases API in the browser, so a new release needs no deploy.
+[build]
+  base = "site"
+  publish = "."
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
