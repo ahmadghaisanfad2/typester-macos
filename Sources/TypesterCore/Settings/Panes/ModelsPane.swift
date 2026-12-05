@@ -5,8 +5,10 @@ import TypesterCore
 /// sorted by how well each model suits it, and download / use / delete.
 struct ModelsPane: View {
     @ObservedObject private var store = LocalModelStore.shared
+    @ObservedObject private var cleanupStore = LocalModelStore.cleanup
     @ObservedObject private var settings = SettingsStore.shared
     @State private var pendingDelete: LocalModel?
+    @State private var pendingCleanupDelete: LocalModel?
 
     var body: some View {
         thisMacGroup
@@ -36,8 +38,29 @@ struct ModelsPane: View {
             }
         }
 
+        cleanupGroup
+            .confirmationDialog(
+                pendingCleanupDelete.map { "Delete \($0.name)?" } ?? "Delete model?",
+                isPresented: Binding(
+                    get: { pendingCleanupDelete != nil },
+                    set: { if !$0 { pendingCleanupDelete = nil } }
+                ),
+                presenting: pendingCleanupDelete
+            ) { model in
+                Button("Delete", role: .destructive) {
+                    cleanupStore.delete(model.id)
+                    pendingCleanupDelete = nil
+                }
+                Button("Cancel", role: .cancel) { pendingCleanupDelete = nil }
+            } message: { model in
+                Text(cleanupDeleteMessage(for: model))
+            }
+
         unavailableGroup
-            .onAppear { store.refresh() }
+            .onAppear {
+                store.refresh()
+                cleanupStore.refresh()
+            }
             .confirmationDialog(
                 pendingDelete.map { "Delete \($0.name)?" } ?? "Delete model?",
                 isPresented: Binding(
@@ -106,6 +129,56 @@ struct ModelsPane: View {
                     .disabled(store.activeModel == nil)
             }
         }
+    }
+
+    // MARK: Cleanup
+
+    private var cleanupGroup: some View {
+        let assessments = cleanupStore.assessments
+        return SettingsGroup(
+            "Cleanup",
+            footer: "After Alir transcribes, a small language model on this Mac fixes punctuation, removes filler words and corrects obvious slips before the text is typed. It never translates. If it takes more than a few seconds or answers oddly, Alir types the transcript as is.",
+            anchor: .cleanupModels
+        ) {
+            CleanupToggleRow(title: "Clean up dictation", subtitle: cleanupSubtitle)
+
+            ForEach(assessments, id: \.model.id) { assessment in
+                LocalModelRow(
+                    assessment: assessment,
+                    state: cleanupStore.state(for: assessment.model.id),
+                    isActive: cleanupStore.activeModelID == assessment.model.id,
+                    showsDivider: assessment.model.id != assessments.last?.model.id,
+                    onUse: { cleanupStore.setActive(assessment.model.id) },
+                    onDelete: { pendingCleanupDelete = assessment.model },
+                    onDiscard: { cleanupStore.discardPartial(assessment.model.id) },
+                    store: cleanupStore
+                )
+            }
+        }
+    }
+
+    private var cleanupSubtitle: String {
+        if !TranscriptCleanupService.isRuntimeAvailable {
+            return "This build of Alir was made without the on-device language runtime (llama.cpp)."
+        }
+        guard let model = cleanupStore.activeModel else {
+            return "Download a cleanup model below first."
+        }
+        return settings.cleanupEnabled
+            ? "On, with \(model.name). Adds about a second before each paste."
+            : "Off. Turn on to clean each transcript with \(model.name)."
+    }
+
+    private func cleanupDeleteMessage(for model: LocalModel) -> String {
+        var text = "This removes \(model.name) from this Mac. You can download it again later."
+        if cleanupStore.activeModelID == model.id {
+            if let next = cleanupStore.installedModels.filter({ $0.id != model.id }).max(by: { $0.accuracy < $1.accuracy }) {
+                text += " Cleanup will switch to \(next.name)."
+            } else if settings.cleanupEnabled {
+                text += " Dictation will be typed without cleanup until you download another model."
+            }
+        }
+        return text
     }
 
     // MARK: Unavailable

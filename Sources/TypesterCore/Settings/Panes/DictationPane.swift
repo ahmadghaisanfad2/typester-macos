@@ -4,6 +4,7 @@ import TypesterCore
 
 struct DictationPane: View {
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var cleanupModels = LocalModelStore.cleanup
     @EnvironmentObject private var navigator: SettingsNavigator
 
     var body: some View {
@@ -67,6 +68,26 @@ struct DictationPane: View {
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .fixedSize()
+            }
+        }
+
+        SettingsGroup(
+            "Cleanup",
+            footer: "Runs on this Mac after transcription and before the text is typed. If the model is slow or unsure, the transcript is typed as is.",
+            anchor: .cleanup
+        ) {
+            CleanupToggleRow(
+                title: "Clean up with on-device AI",
+                subtitle: "Fix punctuation, drop filler words and correct obvious slips, in the language you spoke. Never translates."
+            )
+            SettingsNavigationRow(
+                title: "Cleanup model",
+                subtitle: cleanupModels.activeModel == nil ? "Download one to use cleanup." : nil,
+                systemImage: "text.badge.checkmark",
+                value: cleanupModels.activeModel?.name ?? "None",
+                showsDivider: false
+            ) {
+                navigator.select(.models, anchor: .cleanupModels)
             }
         }
 

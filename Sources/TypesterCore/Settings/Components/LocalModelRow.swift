@@ -48,6 +48,8 @@ struct LocalModelRow: View {
     let onUse: () -> Void
     let onDelete: () -> Void
     let onDiscard: () -> Void
+    /// The store the model belongs to (speech or cleanup).
+    var store: LocalModelStore = .shared
 
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -79,7 +81,7 @@ struct LocalModelRow: View {
                 Spacer(minLength: 8)
 
                 VStack(alignment: .trailing, spacing: 8) {
-                    LocalModelDownloadButton(model: model)
+                    LocalModelDownloadButton(model: model, store: store)
                     if state.isInstalled {
                         if isActive {
                             SettingsBadge(text: "In use", tint: Codex.green)
@@ -115,10 +117,10 @@ struct LocalModelRow: View {
                     .contentShape(Circle())
             }
             .bubblePressButton(scale: 0.85)
-            .help(isActive ? "In use for Local transcription" : "Use this model")
+            .help(isActive ? "In use for \(usage)" : "Use this model")
             .accessibilityLabel(isActive ? "\(model.name), in use" : "Use \(model.name)")
         } else {
-            IconTile(systemImage: "waveform", size: 20)
+            IconTile(systemImage: model.family == .whisper ? "waveform" : "text.badge.checkmark", size: 20)
         }
     }
 
@@ -138,7 +140,7 @@ struct LocalModelRow: View {
             BubbleChip(text: LocalModelRecommender.formatBytes(model.downloadBytes), systemImage: "arrow.down.circle")
                 .help("Download size")
             BubbleChip(text: "~\(LocalModelRecommender.formatBytes(model.memoryBytes)) RAM", systemImage: "memorychip")
-                .help("Memory the model uses while transcribing")
+                .help("Memory the model uses while it runs")
             if case .installed(let size) = state {
                 BubbleChip(text: "\(LocalModelRecommender.formatBytes(size)) on disk", systemImage: "internaldrive", tint: Codex.green)
                     .help("Space this model takes on this Mac")
@@ -215,6 +217,10 @@ struct LocalModelRow: View {
                 EmptyView()
             }
         }
+    }
+
+    private var usage: String {
+        model.family == .whisper ? "Local transcription" : "dictation cleanup"
     }
 
     private func progressText(_ progress: LocalModelDownloadProgress) -> String {
