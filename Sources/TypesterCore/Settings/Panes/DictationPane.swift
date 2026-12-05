@@ -47,6 +47,12 @@ struct DictationPane: View {
                 systemImage: "scissors",
                 isOn: $settings.removeFillerWords
             )
+            SettingsToggleRow(
+                title: "Add a space after transcription",
+                subtitle: "End each paste with a space so the next dictation starts as a new word. Off: nothing is added after the text.",
+                systemImage: "space",
+                isOn: $settings.addSpaceAfterTranscription
+            )
             SettingsRow(
                 "Punctuation",
                 subtitle: "How much punctuation to keep. \(settings.transcriptStyle.helpText)",

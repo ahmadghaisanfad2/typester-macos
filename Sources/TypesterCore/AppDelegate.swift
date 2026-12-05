@@ -1571,7 +1571,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 preservedTerms: SettingsStore.shared.sonioxTerms,
                 continuesSentence: TranscriptFormatter.continuesSentence(after: sessionPastedText)
             )
-            let pasteText = formatted.hasSuffix(" ") ? formatted : formatted + " "
+            let pasteText = TranscriptPasteSpacing.pasteText(
+                formatted,
+                addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription,
+                continuesSession: !sessionPastedText.isEmpty
+            )
             textPaster.paste(
                 pasteText,
                 observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
@@ -1650,7 +1654,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Re-pastes text that was already formatted when it was first pasted.
     private func pasteStoredTranscript(_ text: String) {
-        let pasteText = text.hasSuffix(" ") ? text : text + " "
+        let pasteText = TranscriptPasteSpacing.pasteText(
+            text,
+            addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription
+        )
         textPaster.paste(
             pasteText,
             observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled,
@@ -1799,7 +1806,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             style: SettingsStore.shared.transcriptStyle,
             preservedTerms: SettingsStore.shared.sonioxTerms
         )
-        let pasteText = formatted.hasSuffix(" ") ? formatted : formatted + " "
+        let pasteText = TranscriptPasteSpacing.pasteText(
+            formatted,
+            addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription
+        )
         textPaster.paste(
             pasteText,
             observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled,

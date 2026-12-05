@@ -226,6 +226,16 @@ public class SettingsStore: ObservableObject {
         }
     }
 
+    /// Append one space after every pasted transcript, so the next dictation
+    /// or typing starts a new word. On by default: Alir has always done this.
+    public static let defaultAddSpaceAfterTranscription = true
+
+    @Published public var addSpaceAfterTranscription: Bool = SettingsStore.defaultAddSpaceAfterTranscription {
+        didSet {
+            UserDefaults.standard.set(addSpaceAfterTranscription, forKey: addSpaceAfterTranscriptionKey)
+        }
+    }
+
     /// Strip hesitation fillers (uh, um, you know, …) before pasting.
     @Published public var removeFillerWords: Bool = true {
         didSet {
@@ -327,6 +337,7 @@ public class SettingsStore: ObservableObject {
     private let pasteOnPauseKey = "pasteOnPause"
     private let copyTranscriptToClipboardKey = "copyTranscriptToClipboard"
     private let removeFillerWordsKey = "removeFillerWords"
+    private let addSpaceAfterTranscriptionKey = "addSpaceAfterTranscription"
     private let transcriptStyleKey = "transcriptStyle"
     private let showFloatingPillKey = "showFloatingPill"
     private let pillEdgeKey = "pillEdge"
@@ -684,6 +695,9 @@ public class SettingsStore: ObservableObject {
         }
         if UserDefaults.standard.object(forKey: removeFillerWordsKey) != nil {
             removeFillerWords = UserDefaults.standard.bool(forKey: removeFillerWordsKey)
+        }
+        if UserDefaults.standard.object(forKey: addSpaceAfterTranscriptionKey) != nil {
+            addSpaceAfterTranscription = UserDefaults.standard.bool(forKey: addSpaceAfterTranscriptionKey)
         }
         if UserDefaults.standard.object(forKey: showFloatingPillKey) != nil {
             showFloatingPill = UserDefaults.standard.bool(forKey: showFloatingPillKey)
