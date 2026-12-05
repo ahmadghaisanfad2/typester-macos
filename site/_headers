@@ -1,0 +1,20 @@
+# Security headers for alir.fadfad.my.id (Cloudflare Workers static assets).
+# Not served as a file; Workers applies these rules to matching responses.
+#
+# CSP: the page only loads its own files, Google Fonts (CSS + font files) and
+# the GitHub Releases API (live version and changelog). No inline scripts or
+# styles, so 'unsafe-inline' is not needed. If you add a new outside origin,
+# add it to the matching directive here or the browser will block it.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-site
+
+# Images change rarely; let browsers keep them for a day.
+/assets/*
+  Cache-Control: public, max-age=86400
