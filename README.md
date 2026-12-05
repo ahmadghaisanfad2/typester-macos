@@ -19,6 +19,7 @@ Alir lives in your menu bar and lets you dictate text directly into any applicat
 Features:
 - **Multiple providers** — Choose Soniox, Deepgram, OpenAI, OpenRouter, or xAI for speech recognition
 - **On-device dictation** — The **Local** provider runs Whisper on your Mac (Core ML), no API key and no audio leaving the Mac. Install and delete models in Settings → Models, which suggests the best fit for your Mac
+- **Your existing Whisper models** — Already have whisper.cpp `.bin` models (for example from another tool)? Alir finds them in the usual folders or lets you pick any file with "Add existing model…" in Settings → Models, and runs them in place: nothing to download again, and the file is never copied, moved or deleted
 - **Dictation cleanup** — Optional: fixes punctuation, fillers and stutters before paste, either on-device (Qwen 3.5, downloaded in Settings → Models) or with your saved OpenAI, OpenRouter or xAI key. Falls back to your original words if it fails or is slow
 - **Trailing space** — Choose whether each dictation ends with a space (Settings → Dictation)
 - **Press-to-speak** — Hold a key to dictate, release to paste (default mode; pick any side of ⌘ ⌥ ⌃ ⇧ or Fn)

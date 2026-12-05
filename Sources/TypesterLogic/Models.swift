@@ -1,6 +1,6 @@
 import Cocoa
 
-public let appVersion = "1.27.0"
+public let appVersion = "1.28.0"
 
 public enum CorrectionSource: String, Codable, Equatable {
     case taught

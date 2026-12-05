@@ -15,7 +15,7 @@ APP_NAME="Alir"
 EXECUTABLE_NAME="Typester"
 BUNDLE_ID="com.typester.app"
 TEAM_ID="R892A93W42"
-VERSION="1.27.0"
+VERSION="1.28.0"
 
 # Paths
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
