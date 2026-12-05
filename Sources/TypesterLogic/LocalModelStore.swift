@@ -38,6 +38,10 @@ public enum LocalModelInstallState: Equatable, Sendable {
 
 /// Installed Local models: download, verify, delete, and which one is active.
 ///
+/// Besides the catalog, the speech store tracks whisper.cpp model files the
+/// user already had ("Add existing model…"). Those are referenced where they
+/// are, by path: never copied, moved or deleted. Removing one only forgets it.
+///
 /// Models live in `~/Library/Application Support/Typester/models/<id>`, next
 /// to the transcript history. Partial downloads stay in `models/.partial/<id>`
 /// until they finish; deleted models are first renamed into `models/.trash`
@@ -56,12 +60,15 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
     public static let cleanup = LocalModelStore(
         modelsDirectory: defaultModelsDirectory(folderName: "cleanup-models"),
         catalog: CleanupModelCatalog.all,
-        activeModelKey: "cleanupActiveModelID"
+        activeModelKey: "cleanupActiveModelID",
+        externalModelsKey: nil
     )
 
     @Published public private(set) var states: [String: LocalModelInstallState] = [:]
     @Published public private(set) var activeModelID: String?
     @Published public private(set) var hardware: HardwareProfile
+    /// whisper.cpp model files added from disk, in the order they were added.
+    @Published public private(set) var externalModels: [LocalExternalModel] = []
 
     public let catalog: [LocalModel]
     public let modelsDirectory: URL
@@ -80,6 +87,8 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
     private var activeFolderSnapshot: URL?
 
     private let activeModelKey: String
+    /// Where the external models are remembered; nil for stores without them.
+    private let externalModelsKey: String?
     /// Seconds between progress updates sent to SwiftUI.
     private static let progressInterval: TimeInterval = 1.0 / 15
 
@@ -93,7 +102,8 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
             try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
         },
         hardware: HardwareProfile? = nil,
-        activeModelKey: String = "localActiveModelID"
+        activeModelKey: String = "localActiveModelID",
+        externalModelsKey: String? = "localExternalModels"
     ) {
         let directory = modelsDirectory ?? Self.defaultModelsDirectory(fileManager: fileManager)
         self.modelsDirectory = directory
@@ -104,7 +114,9 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         self.hardware = hardware ?? HardwareProfile.current(storageURL: directory)
         self.fixedHardware = hardware != nil
         self.activeModelKey = activeModelKey
+        self.externalModelsKey = externalModelsKey
         self.activeModelID = defaults.string(forKey: activeModelKey)
+        self.externalModels = Self.loadExternalModels(defaults: defaults, key: externalModelsKey)
         emptyTrash()
         refresh()
     }
@@ -144,8 +156,29 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         catalog.filter { state(for: $0.id).isInstalled }
     }
 
+    /// The active model when it comes from the catalog.
     public var activeModel: LocalModel? {
         activeModelID.flatMap { id in catalog.first { $0.id == id } }
+    }
+
+    /// The active model when it is a file the user added.
+    public var activeExternalModel: LocalExternalModel? {
+        activeModelID.flatMap(externalModel(for:))
+    }
+
+    /// Name of the active model, catalog or added.
+    public var activeModelName: String? {
+        activeModel?.name ?? activeExternalModel?.displayName
+    }
+
+    public func externalModel(for id: String) -> LocalExternalModel? {
+        externalModels.first { $0.id == id }
+    }
+
+    /// What the engines are given for a model: the folder of a catalog model,
+    /// the file itself for an added whisper.cpp model.
+    public func modelLocation(for id: String) -> URL {
+        externalModel(for: id)?.fileURL ?? installedFolder(for: id)
     }
 
     /// Folder of the active, installed model. Safe from any thread.
@@ -171,6 +204,9 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         for model in catalog where tasks[model.id] == nil {
             updated[model.id] = diskState(for: model)
         }
+        for model in externalModels {
+            updated[model.id] = diskState(for: model)
+        }
         states = updated
         reconcileActiveModel()
     }
@@ -185,6 +221,18 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
             return .paused(LocalModelDownloadProgress(completedBytes: verified, totalBytes: model.downloadBytes))
         }
         return .notInstalled
+    }
+
+    /// An added file counts as installed while it is still where it was and
+    /// still reads as a Whisper model.
+    private func diskState(for model: LocalExternalModel) -> LocalModelInstallState {
+        guard let size = (try? fileManager.attributesOfItem(atPath: model.path)[.size] as? NSNumber)?.int64Value else {
+            return .failed(message: "File not found at \(model.abbreviatedPath). Move it back or remove it here.", progress: nil)
+        }
+        guard (try? WhisperGGMLModelInfo.read(from: model.fileURL)) != nil else {
+            return .failed(message: "\(model.fileName) no longer reads as a Whisper model.", progress: nil)
+        }
+        return .installed(sizeOnDisk: size)
     }
 
     /// Installed means the marker is there and every file has its size.
@@ -210,8 +258,13 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         }
         if active == nil {
             active = installedModels.max { $0.accuracy < $1.accuracy }?.id
+                ?? externalModels.first { state(for: $0.id).isInstalled }?.id
         }
         setActiveID(active)
+    }
+
+    private var hasUsableActiveModel: Bool {
+        activeModelID.map { state(for: $0).isInstalled } ?? false
     }
 
     private func setActiveID(_ id: String?) {
@@ -223,7 +276,7 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         } else {
             defaults.removeObject(forKey: activeModelKey)
         }
-        let folder = id.map(installedFolder(for:))
+        let folder = id.map(modelLocation(for:))
         snapshotLock.lock()
         activeFolderSnapshot = folder
         snapshotLock.unlock()
@@ -315,6 +368,11 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
     /// (or none) becomes active first, and anything still using its files
     /// keeps working: the folder is renamed away before it is removed.
     public func delete(_ id: String) {
+        // Never trash a file the user added: forgetting it is all "delete" means.
+        if externalModel(for: id) != nil || LocalExternalModel.isExternalID(id) {
+            removeExternalModel(id)
+            return
+        }
         if let task = tasks[id] {
             abandoned.insert(id)
             task.cancel()
@@ -334,6 +392,68 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
             object: self,
             userInfo: ["removedFolder": folder]
         )
+    }
+
+    // MARK: Existing models
+
+    /// Adds a whisper.cpp model file the user already has. The file is
+    /// referenced in place. Adding the same file again returns the entry it
+    /// already has. Becomes the active model when none is.
+    @discardableResult
+    public func addExistingModel(at url: URL) throws -> LocalExternalModel {
+        guard externalModelsKey != nil else {
+            throw WhisperGGMLModelInfo.ReadError.notWhisper
+        }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+            throw WhisperGGMLModelInfo.ReadError.unreadable("no file at \((url.path as NSString).abbreviatingWithTildeInPath)")
+        }
+        let info = try WhisperGGMLModelInfo.read(from: url)
+        var model = LocalExternalModel(fileURL: url, info: info)
+        if let index = externalModels.firstIndex(where: { $0.id == model.id }) {
+            model = LocalExternalModel(fileURL: url, info: info, addedAt: externalModels[index].addedAt)
+            externalModels[index] = model
+        } else {
+            externalModels.append(model)
+        }
+        saveExternalModels()
+        states[model.id] = diskState(for: model)
+        if !hasUsableActiveModel {
+            setActiveID(model.id)
+        }
+        NotificationCenter.default.post(name: .localModelsChanged, object: self)
+        return model
+    }
+
+    /// Forgets an added model. The file itself stays where it is.
+    public func removeExternalModel(_ id: String) {
+        guard let index = externalModels.firstIndex(where: { $0.id == id }) else { return }
+        let model = externalModels.remove(at: index)
+        saveExternalModels()
+        states[id] = nil
+        if activeModelID == id {
+            setActiveID(nil)
+        }
+        reconcileActiveModel()
+        NotificationCenter.default.post(
+            name: .localModelsChanged,
+            object: self,
+            userInfo: ["removedFolder": model.fileURL]
+        )
+    }
+
+    private static func loadExternalModels(defaults: UserDefaults, key: String?) -> [LocalExternalModel] {
+        guard let key, let data = defaults.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([LocalExternalModel].self, from: data)) ?? []
+    }
+
+    private func saveExternalModels() {
+        guard let key = externalModelsKey else { return }
+        if externalModels.isEmpty {
+            defaults.removeObject(forKey: key)
+        } else if let data = try? JSONEncoder().encode(externalModels) {
+            defaults.set(data, forKey: key)
+        }
     }
 
     // MARK: Internals
@@ -366,7 +486,7 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         case .success:
             resumePoints[id] = nil
             states[id] = diskState(for: model)
-            if activeModelID == nil || !(activeModelID.map { state(for: $0).isInstalled } ?? false) {
+            if !hasUsableActiveModel {
                 setActiveID(id)
             }
             NotificationCenter.default.post(name: .localModelsChanged, object: self)

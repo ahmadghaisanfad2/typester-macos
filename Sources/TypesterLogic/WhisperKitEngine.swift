@@ -165,6 +165,15 @@ public actor WhisperKitEngine: LocalTranscriptionEngine {
         }
     }
 
+    /// Retires the loaded model; it is unloaded once no transcription uses it.
+    public func releaseModel() async {
+        guard let loaded = pipeline else { return }
+        pipeline = nil
+        loadedFolder = nil
+        retired.append(loaded)
+        await unloadRetiredIfIdle()
+    }
+
     private func unloadIfLoaded(_ folder: URL) async {
         let folder = folder.standardizedFileURL
         guard loadedFolder == folder, let loaded = pipeline else { return }

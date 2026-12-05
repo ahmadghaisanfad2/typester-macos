@@ -9,6 +9,14 @@ public protocol LocalTranscriptionEngine: AnyObject, Sendable {
     func transcribe(samples: [Float], language: String?, prompt: String?, modelFolder: URL) async throws -> String
     /// Loads the model ahead of time so the first dictation is not slowed by it.
     func prepare(modelFolder: URL) async
+    /// Lets go of any loaded model, once nothing is using it. Called when the
+    /// Local provider switches to a model another engine runs, so two engines
+    /// never keep a model in memory at the same time.
+    func releaseModel() async
+}
+
+public extension LocalTranscriptionEngine {
+    func releaseModel() async {}
 }
 
 public enum LocalTranscriptionError: Error, LocalizedError, Equatable {
@@ -76,7 +84,7 @@ public final class LocalWhisperClient: STTProvider {
     }
 
     public init(
-        engine: LocalTranscriptionEngine = WhisperKitEngine.shared,
+        engine: LocalTranscriptionEngine = LocalTranscriptionRouter.shared,
         modelFolder: @escaping () -> URL? = { LocalModelStore.shared.activeModelFolder },
         languageHints: @escaping () -> [String] = { SettingsStore.shared.languageHints },
         promptTerms: @escaping () -> [String] = { SettingsStore.shared.sonioxTerms }

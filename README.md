@@ -155,7 +155,7 @@ swift run dictionary-smoke --build-system native
 ./scripts/build-release.sh
 ```
 
-The release script first runs `scripts/build-llama.sh`, which builds llama.cpp (used for on-device dictation cleanup) as a static library for both architectures. It needs `cmake` and takes about 3 minutes the first time; the result is cached in `Vendor/llama` (git-ignored). Builds without it still work: the cleanup option then reports that on-device cleanup is not part of the build. After adding or removing `Vendor/llama`, run `swift package reset` once (SwiftPM caches the manifest).
+The release script first runs `scripts/build-llama.sh`, which builds llama.cpp (used for on-device dictation cleanup) and whisper.cpp (used to run Whisper ggml `.bin` files the user already has, via Settings → Models → Your whisper.cpp models) as one static library for both architectures, with a single shared copy of ggml. It needs `cmake` and takes about 3 minutes the first time; the result is cached in `Vendor/llama` (git-ignored). Builds without it still work: the cleanup option then reports that on-device cleanup is not part of the build, and only the downloadable WhisperKit models can be used. After adding or removing `Vendor/llama`, run `swift package reset` once (SwiftPM caches the manifest).
 
 This creates a universal binary (arm64 + x86_64), signs it if you have a Developer ID certificate, and packages `Alir.app` into a DMG at `dist/Alir-x.x.x.dmg`. The bundle identifier
 (`com.typester.app`), executable name, Keychain/UserDefaults keys, `TYPESTER_*`

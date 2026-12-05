@@ -115,7 +115,7 @@ enum SettingsAnchor: String, Hashable {
     // Provider
     case provider, model, apiKey, localModel
     // Models
-    case thisMac, localModels, cleanupModels, unavailableModels
+    case thisMac, localModels, existingModels, cleanupModels, unavailableModels
     // Dictation
     case transcription, cleanup, voiceFocus
     // Dictionary

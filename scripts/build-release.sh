@@ -31,9 +31,10 @@ UNIVERSAL_BIN="$BUILD_DIR/typester"
 cd "$PROJECT_DIR"
 mkdir -p "$BUILD_DIR"
 
-# llama.cpp for on-device dictation cleanup, linked statically (see the script).
+# llama.cpp (dictation cleanup) and whisper.cpp (ggml models for Local), linked
+# statically as one library (see the script).
 # Cached after the first run. --manifest-cache none makes SwiftPM re-read
-# Package.swift, which only links llama.cpp when the XCFramework exists.
+# Package.swift, which only links them when the XCFramework exists.
 "$SCRIPT_DIR/build-llama.sh"
 
 # Newer SwiftPM/Xcode write a single .build/release/typester and overwrite it per

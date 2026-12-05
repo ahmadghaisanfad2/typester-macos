@@ -5,16 +5,23 @@ import Foundation
 // Get the package directory to use for absolute path
 let packageDir = URL(fileURLWithPath: #file).deletingLastPathComponent().path
 
-// llama.cpp for on-device dictation cleanup: a static XCFramework built by
-// scripts/build-llama.sh (git-ignored, ~3 min to build). When it is missing,
-// Alir builds without it and the Cleanup feature reports that it is not part
-// of this build. SwiftPM caches this manifest, so after building or deleting
-// the XCFramework pass `--manifest-cache none` once (build-release.sh always
-// does) or run `swift package reset`.
+// llama.cpp (dictation cleanup) and whisper.cpp (ggml models for the Local
+// provider): one static XCFramework built by scripts/build-llama.sh
+// (git-ignored, ~3 min to build). When it is missing, Alir builds without it:
+// Cleanup reports that it is not part of this build and only WhisperKit models
+// can be used. A framework from before whisper.cpp was added still links;
+// TYPESTER_WHISPERCPP is only defined when it carries whisper.h. SwiftPM caches
+// this manifest, so after building or deleting the XCFramework pass
+// `--manifest-cache none` once (build-release.sh always does) or run
+// `swift package reset`.
 let llamaPath = "Vendor/llama/llama.xcframework"
 let hasLlama = FileManager.default.fileExists(atPath: "\(packageDir)/\(llamaPath)")
 let llamaTargets: [Target] = hasLlama ? [.binaryTarget(name: "llama", path: llamaPath)] : []
 let llamaDependencies: [Target.Dependency] = hasLlama ? ["llama"] : []
+let hasWhisperCpp = hasLlama && FileManager.default.fileExists(
+    atPath: "\(packageDir)/\(llamaPath)/macos-arm64_x86_64/Headers/whisper.h"
+)
+let whisperCppSettings: [SwiftSetting] = hasWhisperCpp ? [.define("TYPESTER_WHISPERCPP")] : []
 
 let package = Package(
     name: "typester",
@@ -37,7 +44,8 @@ let package = Package(
                 "TypesterObjC",
                 .product(name: "WhisperKit", package: "WhisperKit")
             ] + llamaDependencies,
-            path: "Sources/TypesterLogic"
+            path: "Sources/TypesterLogic",
+            swiftSettings: whisperCppSettings
         ),
         // SwiftUI / AppKit UI (requires SwiftUI macro plugins; CI / full Xcode)
         .target(
@@ -58,7 +66,8 @@ let package = Package(
         .testTarget(
             name: "TypesterTests",
             dependencies: ["TypesterCore", "TypesterObjC"],
-            path: "Tests"
+            path: "Tests",
+            swiftSettings: whisperCppSettings
         ),
         // CLI smoke checks for environments without XCTest (Command Line Tools only)
         .executableTarget(

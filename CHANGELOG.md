@@ -2,6 +2,14 @@
 
 All notable changes to Alir (formerly Typester) are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Use the Whisper models you already have.** Settings → Models → "Your whisper.cpp models" runs whisper.cpp ggml `.bin` files (such as `ggml-small-q5_1.bin`) next to the downloadable WhisperKit models, so there is nothing to download again. Alir finds models in the usual folders (`~/whisper-models`, `~/whisper.cpp/models`, …) and offers them with one click, or you can choose any file with "Add existing model…". The file is checked to be a Whisper model and used where it is: Alir never copies, moves or deletes it, and "Remove" only forgets it.
+
+### Changed
+- llama.cpp and whisper.cpp are built per architecture, so Apple Silicon and Intel Macs get ggml's optimized CPU code instead of its generic fallback.
+
 ## [1.27.0] — 2026-12-05
 
 ### Added

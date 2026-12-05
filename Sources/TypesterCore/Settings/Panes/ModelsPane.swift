@@ -38,6 +38,8 @@ struct ModelsPane: View {
             }
         }
 
+        ExistingModelsGroup(store: store)
+
         cleanupGroup
             .confirmationDialog(
                 pendingCleanupDelete.map { "Delete \($0.name)?" } ?? "Delete model?",
@@ -109,8 +111,8 @@ struct ModelsPane: View {
         if settings.sttProvider == .local {
             SettingsRow(
                 "Local transcription is on",
-                subtitle: store.activeModel.map { "Using \($0.name)." } ?? "Download a model below to start dictating offline.",
-                systemImage: store.activeModel == nil ? "exclamationmark.triangle" : "checkmark.seal",
+                subtitle: store.activeModelName.map { "Using \($0)." } ?? "Download a model below to start dictating offline.",
+                systemImage: store.activeModelName == nil ? "exclamationmark.triangle" : "checkmark.seal",
                 showsDivider: false
             ) {
                 EmptyView()
@@ -118,15 +120,15 @@ struct ModelsPane: View {
         } else {
             SettingsRow(
                 "Use Local instead of \(settings.sttProvider.displayName)",
-                subtitle: store.activeModel == nil
+                subtitle: store.activeModelName == nil
                     ? "Download a model first, then switch here or in Provider."
-                    : "Switch dictation to \(store.activeModel?.name ?? "the on-device model").",
+                    : "Switch dictation to \(store.activeModelName ?? "the on-device model").",
                 systemImage: "arrow.triangle.swap",
                 showsDivider: false
             ) {
                 Button("Use Local") { settings.sttProvider = .local }
                     .buttonStyle(.pillProminent)
-                    .disabled(store.activeModel == nil)
+                    .disabled(store.activeModelName == nil)
             }
         }
     }
@@ -229,8 +231,11 @@ struct ModelsPane: View {
         var text = "This removes \(model.name) from this Mac. You can download it again later."
         if store.activeModelID == model.id {
             let others = store.installedModels.filter { $0.id != model.id }
+            let nextExternal = store.externalModels.first { store.state(for: $0.id).isInstalled }
             if let next = others.max(by: { $0.accuracy < $1.accuracy }) {
                 text += " Local transcription will switch to \(next.name)."
+            } else if let nextExternal {
+                text += " Local transcription will switch to \(nextExternal.displayName)."
             } else if settings.sttProvider == .local {
                 text += " Local transcription will not work until you download another model."
             }

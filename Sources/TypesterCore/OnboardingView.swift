@@ -345,7 +345,24 @@ struct OnboardingView: View {
         let recommended = localModels.assessments.first { $0.fit == .recommended }?.model
         let active = localModels.activeModel
         VStack(alignment: .leading, spacing: 9) {
-            if let model = active ?? recommended {
+            if active == nil, let external = localModels.activeExternalModel {
+                HStack(spacing: 10) {
+                    IconTile(systemImage: "cpu.fill", style: .filled(Codex.Tile.green), size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(external.displayName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Codex.text)
+                        Text("Your whisper.cpp model, ready. Dictation stays on this Mac.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Codex.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .padding(12)
+                .background(BubbleSurface(cornerRadius: 14, elevation: 8))
+            } else if let model = active ?? recommended {
                 HStack(spacing: 10) {
                     IconTile(systemImage: "cpu.fill", style: .filled(Codex.Tile.green), size: 28)
                     VStack(alignment: .leading, spacing: 2) {

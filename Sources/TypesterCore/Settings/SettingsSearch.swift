@@ -64,6 +64,7 @@ enum SettingsSearchIndex {
             // Models
             .init(pane: .models, title: "This Mac", anchor: .thisMac, keywords: ["memory", "ram", "disk", "chip", "apple silicon", "intel", "hardware"]),
             .init(pane: .models, title: "Download a model", anchor: .localModels, keywords: ["whisper", "offline", "on-device", "local", "download", "install", "delete", "turbo"]),
+            .init(pane: .models, title: "Add existing model", anchor: .existingModels, keywords: ["whisper.cpp", "ggml", "bin", "existing", "import", "file", "reuse", "own model"]),
             .init(pane: .models, title: "Cleanup models", anchor: .cleanupModels, keywords: ["cleanup", "clean up", "qwen", "llm", "ai", "grammar", "punctuation", "filler"]),
             .init(pane: .models, title: "Nemotron & Parakeet", anchor: .unavailableModels, keywords: ["nvidia", "nemotron", "parakeet"]),
 

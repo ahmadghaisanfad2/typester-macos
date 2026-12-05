@@ -126,7 +126,10 @@ struct ProviderPane: View {
     /// way to the Models pane to download or delete them.
     @ViewBuilder
     private var localModelRows: some View {
-        let installed = localModels.installedModels
+        let installed = localModels.installedModels.map { (id: $0.id, name: $0.name) }
+            + localModels.externalModels
+                .filter { localModels.state(for: $0.id).isInstalled }
+                .map { (id: $0.id, name: "\($0.displayName) · \($0.fileName)") }
         if installed.isEmpty {
             SettingsRow(
                 "No model downloaded",
@@ -140,7 +143,8 @@ struct ProviderPane: View {
         } else {
             SettingsRow(
                 "Model",
-                subtitle: localModels.activeModel.map { "\($0.languageSummary)" },
+                subtitle: localModels.activeModel.map { "\($0.languageSummary)" }
+                    ?? localModels.activeExternalModel.map { "whisper.cpp · \($0.info.detail)" },
                 systemImage: "cpu",
                 showsDivider: true
             ) {
@@ -148,7 +152,7 @@ struct ProviderPane: View {
                     get: { localModels.activeModelID ?? installed[0].id },
                     set: { localModels.setActive($0) }
                 )) {
-                    ForEach(installed) { model in
+                    ForEach(installed, id: \.id) { model in
                         Text(model.name).tag(model.id)
                     }
                 }
