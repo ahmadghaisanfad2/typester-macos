@@ -304,6 +304,55 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .pill.on .bloom { opacity: .8; }
   }
+  /* ---------- Bevel + bottom-glow text (overrides) ---------- */
+  :root {
+    --card-fill: linear-gradient(180deg, #FFFFFF 0%, #FAFAFC 100%);
+    --bevel-card: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(29,29,31,.05), 0 0 0 1px rgba(29,29,31,.08), 0 1px 2px rgba(29,29,31,.05), 0 10px 26px -14px rgba(20,16,40,.16);
+    --bevel-soft: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(29,29,31,.06), 0 0 0 1px rgba(29,29,31,.09), 0 1px 2px rgba(29,29,31,.06);
+  }
+  /* Dark ink with the voice bloom only at the bottom centre, like the app's pill. */
+  h1 .flow, .price b {
+    color: transparent; -webkit-background-clip: text; background-clip: text;
+    background:
+      radial-gradient(22% 62% at 28% 92%, #5B8CFF, transparent 74%),
+      radial-gradient(22% 70% at 42% 92%, #7C5CFF, transparent 74%),
+      radial-gradient(20% 72% at 55% 92%, #C45CFF, transparent 74%),
+      radial-gradient(20% 66% at 68% 92%, #FF6B9D, transparent 74%),
+      radial-gradient(15% 56% at 79% 92%, #FFB86B, transparent 74%),
+      var(--ink);
+    -webkit-background-clip: text; background-clip: text;
+    filter: drop-shadow(0 12px 18px rgba(160,92,255,.18));
+  }
+  .price b { background-size: 100% 100%; }
+  .price { align-items: center; }
+  .price b { flex: none; }
+
+  .tile, .rel, .steps li, .gate, .price, .modes li, .window { background: var(--card-fill); box-shadow: var(--bevel-card); }
+  .tile:hover { box-shadow: var(--bevel-card), 0 22px 40px -22px rgba(20,16,40,.28); }
+  .chip, .providers li { background: var(--card-fill); box-shadow: var(--bevel-soft); }
+  .providers li.rec { box-shadow: inset 0 1px 0 #fff, 0 0 0 2px var(--b2), 0 6px 14px -6px rgba(124,92,255,.4); }
+  .tag, .mini { background: linear-gradient(180deg, #F7F7F9, #ECECF0); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(29,29,31,.06); }
+  .key { background: linear-gradient(180deg, #FFFFFF, #ECECF0); box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 rgba(29,29,31,.1), 0 0 0 1px rgba(29,29,31,.1), 0 2px 3px rgba(29,29,31,.08); }
+  .key.hot { background: linear-gradient(180deg, #45454C, #1D1D1F); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -2px 0 rgba(0,0,0,.45), 0 0 0 1px #0B0B0C, 0 2px 4px rgba(0,0,0,.2); }
+  .nav { box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 1px var(--line), 0 6px 24px rgba(20,16,40,.06); }
+
+  .btn {
+    background: linear-gradient(180deg, #3C3C42 0%, #1D1D1F 58%, #151517 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.5), 0 0 0 1px #0B0B0C, 0 1px 2px rgba(0,0,0,.25), 0 8px 18px -8px rgba(0,0,0,.4);
+    text-shadow: 0 -1px 0 rgba(0,0,0,.35);
+    transition: transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .2s, filter .2s;
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.26), inset 0 -1px 0 rgba(0,0,0,.5), 0 0 0 1px #0B0B0C, 0 2px 4px rgba(0,0,0,.2), 0 14px 26px -10px rgba(0,0,0,.45); }
+  .btn:active { transform: translateY(1px) scale(.99); filter: none; box-shadow: inset 0 2px 5px rgba(0,0,0,.55), 0 0 0 1px #0B0B0C; }
+  .btn.star { background: linear-gradient(180deg, #FFFFFF 0%, #F3F3F6 100%); color: var(--ink); text-shadow: none; box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(29,29,31,.08), 0 0 0 1px rgba(29,29,31,.13), 0 1px 2px rgba(29,29,31,.08), 0 8px 16px -10px rgba(20,16,40,.25); }
+  .btn.star:hover { filter: none; box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(29,29,31,.08), 0 0 0 1px rgba(29,29,31,.16), 0 2px 4px rgba(29,29,31,.08), 0 14px 24px -12px rgba(20,16,40,.3); }
+  .btn.star:active { box-shadow: inset 0 2px 4px rgba(29,29,31,.14), 0 0 0 1px rgba(29,29,31,.16); }
+  .btn.star .count { background: linear-gradient(180deg, #EEEEF2, #F6F6F8); box-shadow: inset 0 1px 2px rgba(29,29,31,.1); }
+  .steps li::before { background: linear-gradient(180deg, #45454C, #1D1D1F); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 0 0 1px #0B0B0C, 0 3px 6px -2px rgba(0,0,0,.3); }
+  .cmd button { background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 0 1px rgba(0,0,0,.4); }
+  .seg .knob { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(29,29,31,.06), 0 1px 3px rgba(0,0,0,.1), 0 4px 12px rgba(20,16,40,.08); }
+  .showcase[data-theme="dark"] .seg .knob { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 1px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.3); }
+  .rel summary .latest { background: linear-gradient(180deg, #8A6CFF, #6A48F5); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 0 1px rgba(80,50,200,.5); }
 </style>
 </head>
 <body>
