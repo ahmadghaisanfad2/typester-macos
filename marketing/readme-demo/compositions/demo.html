@@ -1,0 +1,478 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f2f2f5;
+      font-family: "Inter", sans-serif;
+      color: #1d1d1f;
+      overflow: hidden;
+    }
+
+    /* ---------- The app window (Notes) ---------- */
+    #demo-win {
+      position: absolute;
+      left: 300px;
+      top: 116px;
+      width: 1320px;
+      height: 620px;
+      background: #fff;
+      border-radius: 28px;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      box-shadow: 0 24px 60px rgba(24, 18, 48, 0.1);
+      overflow: hidden;
+    }
+    #demo-side {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 380px;
+      background: #f7f7f9;
+      border-right: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .demo-lights {
+      position: absolute;
+      left: 28px;
+      top: 28px;
+      display: flex;
+      gap: 14px;
+    }
+    .demo-lights i {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #dcdce2;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    #demo-list {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      top: 92px;
+    }
+    .demo-item {
+      padding: 18px 20px;
+      border-radius: 16px;
+      margin-bottom: 6px;
+    }
+    .demo-item.sel {
+      background: #e9e9ee;
+    }
+    .demo-item b {
+      display: block;
+      font-size: 27px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .demo-item span {
+      display: block;
+      margin-top: 6px;
+      font-size: 24px;
+      font-weight: 400;
+      color: #6e6e73;
+      white-space: nowrap;
+    }
+    #demo-editor {
+      position: absolute;
+      left: 380px;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      padding: 0 72px;
+    }
+    #demo-date {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 30px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: 400;
+      color: #6e6e73;
+    }
+    #demo-title {
+      margin-top: 104px;
+      font-size: 48px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    #demo-dict {
+      margin-top: 22px;
+    }
+    .demo-p {
+      font-size: 38px;
+      font-weight: 400;
+      line-height: 1.45;
+      letter-spacing: -0.01em;
+      min-height: 55px;
+    }
+    .demo-text {
+      border-radius: 8px;
+      padding: 2px 6px;
+      margin-left: -6px;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+    #demo-t1,
+    #demo-t2,
+    #demo-c2,
+    #demo-p2 {
+      display: none;
+    }
+    #demo-pill-wrap,
+    #demo-key,
+    #demo-hold,
+    #demo-rel {
+      opacity: 0;
+    }
+    .demo-caret {
+      display: inline-block;
+      width: 3px;
+      height: 46px;
+      margin-left: 1px;
+      vertical-align: -9px;
+      background: #7c5cff;
+      border-radius: 2px;
+    }
+
+    /* ---------- Key hint ---------- */
+    #demo-hint {
+      position: absolute;
+      left: 196px;
+      top: 852px;
+      width: 260px;
+      height: 92px;
+    }
+    .demo-hint-label {
+      position: absolute;
+      right: 120px;
+      top: 26px;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 40px;
+      white-space: nowrap;
+    }
+    #demo-key {
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 98px;
+      height: 92px;
+      background: #fff;
+      border-radius: 20px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 6px 0 #d6d6de, 0 14px 26px rgba(24, 18, 48, 0.14);
+    }
+    #demo-key b {
+      position: absolute;
+      right: 14px;
+      top: 9px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    #demo-key svg {
+      position: absolute;
+      left: 13px;
+      bottom: 11px;
+      width: 28px;
+      height: 28px;
+    }
+
+    /* ---------- The pill HUD ---------- */
+    #demo-pill-wrap {
+      position: absolute;
+      left: 560px;
+      top: 846px;
+      width: 800px;
+      height: 104px;
+      filter: drop-shadow(0 16px 22px rgba(30, 20, 60, 0.14)) drop-shadow(0 2px 3px rgba(30, 20, 60, 0.08));
+    }
+    #demo-pill {
+      position: absolute;
+      inset: 0;
+      border-radius: 52px;
+      background: #fcfbff;
+      overflow: hidden;
+      --ins: 290px;
+      clip-path: inset(0px var(--ins) 0px var(--ins) round 52px);
+    }
+    .demo-bloom {
+      position: absolute;
+      inset: 0;
+    }
+    .demo-lobe {
+      position: absolute;
+      bottom: -86px;
+      width: 290px;
+      height: 150px;
+      border-radius: 50%;
+      transform-origin: 50% 100%;
+    }
+    #demo-content {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 104px;
+      width: 800px;
+    }
+    #demo-content img {
+      position: absolute;
+      left: 26px;
+      top: 22px;
+      width: 60px;
+      height: 60px;
+    }
+    #demo-name,
+    #demo-vp {
+      position: absolute;
+      left: 104px;
+      top: 0;
+      height: 104px;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 104px;
+      white-space: nowrap;
+    }
+    #demo-name {
+      color: #3a3a3f;
+    }
+    #demo-vp {
+      width: 660px;
+      overflow: hidden;
+      --fade: 0px;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0px, #000 var(--fade));
+      mask-image: linear-gradient(90deg, transparent 0px, #000 var(--fade));
+    }
+    .demo-track {
+      position: absolute;
+      left: 0;
+      top: 0;
+      white-space: nowrap;
+    }
+    .demo-track .w {
+      display: inline-block;
+      margin-right: 0.26em;
+      color: #8a8a90;
+    }
+    .demo-track .w:last-child {
+      margin-right: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="demo" data-width="1920" data-height="1080">
+    <!-- Notes window -->
+    <div id="demo-win">
+      <div id="demo-side" data-layout-ignore>
+        <div class="demo-lights"><i></i><i></i><i></i></div>
+        <div id="demo-list">
+          <div class="demo-item sel"><b>Team update</b><span>09:41&nbsp;&nbsp;Launch plan</span></div>
+          <div class="demo-item"><b>Groceries</b><span>Yesterday&nbsp;&nbsp;Oat milk, coffee</span></div>
+          <div class="demo-item"><b>Ideas</b><span>Monday&nbsp;&nbsp;Menu bar timer</span></div>
+        </div>
+      </div>
+      <div id="demo-editor">
+        <div id="demo-date" data-layout-ignore>5 December 2026 at 09:41</div>
+        <div id="demo-title">Team update</div>
+        <div id="demo-dict">
+          <div id="demo-p1" class="demo-p"><span id="demo-t1" class="demo-text">Let’s move the launch to Thursday and share the notes with the team.</span><span id="demo-c1" class="demo-caret"></span></div>
+          <div id="demo-p2" class="demo-p"><span id="demo-t2" class="demo-text">Halo, rapat kita mundur ke jam tiga ya.</span><span id="demo-c2" class="demo-caret"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Key hint: "Hold [fn]" / "Release [fn]" -->
+    <div id="demo-hint">
+      <div id="demo-hold" class="demo-hint-label" data-layout-allow-overlap>Hold</div>
+      <div id="demo-rel" class="demo-hint-label" data-layout-allow-overlap>Release</div>
+      <div id="demo-key">
+        <b>fn</b>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.6">
+          <circle cx="12" cy="12" r="9.5" />
+          <ellipse cx="12" cy="12" rx="4.2" ry="9.5" />
+          <path d="M2.5 12h19M4.2 7h15.6M4.2 17h15.6" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- The floating pill: app icon + live caption, bloom along the bottom edge -->
+    <div id="demo-pill-wrap">
+      <div id="demo-pill">
+        <div class="demo-bloom">
+          <div class="demo-lobe" style="left: 13%; background: radial-gradient(closest-side, rgba(91,140,255,.72), rgba(91,140,255,.45) 45%, rgba(91,140,255,0))"></div>
+          <div class="demo-lobe" style="left: 24%; background: radial-gradient(closest-side, rgba(124,92,255,.72), rgba(124,92,255,.45) 45%, rgba(124,92,255,0))"></div>
+          <div class="demo-lobe" style="left: 33%; background: radial-gradient(closest-side, rgba(196,92,255,.72), rgba(196,92,255,.45) 45%, rgba(196,92,255,0))"></div>
+          <div class="demo-lobe" style="left: 43%; background: radial-gradient(closest-side, rgba(255,107,157,.72), rgba(255,107,157,.45) 45%, rgba(255,107,157,0))"></div>
+          <div class="demo-lobe" style="left: 53%; background: radial-gradient(closest-side, rgba(255,184,107,.72), rgba(255,184,107,.45) 45%, rgba(255,184,107,0))"></div>
+        </div>
+        <div id="demo-content" data-layout-allow-overflow>
+          <img src="assets/icons/notes.png" alt="" />
+          <div id="demo-name">Notes</div>
+          <div id="demo-vp">
+            <div id="demo-track1" class="demo-track"><span class="w">Let’s</span><span class="w">move</span><span class="w">the</span><span class="w">launch</span><span class="w">to</span><span class="w">Thursday</span><span class="w">and</span><span class="w">share</span><span class="w">the</span><span class="w">notes</span><span class="w">with</span><span class="w">the</span><span class="w">team.</span></div>
+            <div id="demo-track2" class="demo-track"><span class="w">Halo,</span><span class="w">rapat</span><span class="w">kita</span><span class="w">mundur</span><span class="w">ke</span><span class="w">jam</span><span class="w">tiga</span><span class="w">ya.</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      function build() {
+        const tl = gsap.timeline({ paused: true });
+
+        // Pill geometry (px): full width W, content = 26 pad + 60 icon + 18 gap + text + 34 pad.
+        const W = 800, R = 52, LEAD = 104, PADR = 38, AVAIL = 660;
+        // The pill's width is a clip-path driven by the --ins CSS variable (px per side).
+        const clip = (w) => Math.max(0, (W - w) / 2) + "px";
+        const inset = (w) => Math.max(0, (W - w) / 2);
+        const nameW = LEAD + document.getElementById("demo-name").offsetWidth + PADR;
+        const lobes = gsap.utils.toArray("#demo-pill .demo-lobe");
+        const INK = "#1d1d1f", TENTATIVE = "#8a8a90";
+
+        // ---- Beat times (s) ----
+        const LOOP = 13.6;
+        const speech = (t0, words) => {
+          const times = [];
+          let t = t0;
+          words.forEach((w) => {
+            times.push(t);
+            t += 0.13 + 0.022 * w.textContent.length;
+          });
+          return times;
+        };
+        const words1 = gsap.utils.toArray("#demo-track1 .w");
+        const words2 = gsap.utils.toArray("#demo-track2 .w");
+        const P1 = 1.1, W1 = 1.65;
+        const T1 = speech(W1, words1);
+        const R1 = T1[T1.length - 1] + 0.7;
+        const L1 = R1 + 0.45;
+        const RET = L1 + 0.8;
+        const P2 = RET + 0.25, W2 = P2 + 0.55;
+        const T2 = speech(W2, words2);
+        const R2 = T2[T2.length - 1] + 0.7;
+        const L2 = R2 + 0.45;
+        const OUT = 12.7;
+
+        // Initial (and final) state lives in the CSS: no dictated text, caret on the empty line,
+        // no pill, no key hint.
+
+        // Caret blinks from frame 0 (first half-period solid) until the reset.
+        tl.fromTo(".demo-caret", { opacity: 1 }, { opacity: 0, duration: 0.5, ease: "steps(1)", repeat: 24, yoyo: true }, 0);
+        tl.set(".demo-caret", { opacity: 1 }, OUT - 0.01);
+
+        // ---- Key hint ----
+        tl.fromTo("#demo-key", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" }, 0.45);
+        tl.fromTo("#demo-hold", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 0.5);
+        const keyDown = (t) => tl.to("#demo-key", { y: 6, boxShadow: "0 0px 0 #d6d6de, 0 5px 12px rgba(24,18,48,0.12)", duration: 0.08, ease: "power2.out" }, t);
+        const keyUp = (t) => tl.to("#demo-key", { y: 0, boxShadow: "0 6px 0 #d6d6de, 0 14px 26px rgba(24,18,48,0.14)", duration: 0.1, ease: "power2.out" }, t);
+        const toRelease = (t) => {
+          tl.to("#demo-hold", { opacity: 0, duration: 0.15, ease: "power2.in" }, t);
+          tl.fromTo("#demo-rel", { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, t + 0.08);
+        };
+        const toHold = (t) => {
+          tl.to("#demo-rel", { opacity: 0, duration: 0.15, ease: "power2.in" }, t);
+          tl.fromTo("#demo-hold", { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, t + 0.08);
+        };
+
+        // ---- One dictation: press, pill, words, release ----
+        function dictate(P, Wt, T, words, track, otherTrack, Rt) {
+          // measure word right edges once
+          const rights = words.map((w) => w.offsetLeft + w.offsetWidth);
+
+          // reset the pill for this beat
+          tl.set("#demo-name", { opacity: 1 }, P - 0.05);
+          tl.set(track, { opacity: 1, x: 0 }, P - 0.05);
+          tl.set(otherTrack, { opacity: 0 }, P - 0.05);
+          tl.set(words, { opacity: 0, y: 10, color: TENTATIVE }, P - 0.05);
+          tl.set("#demo-vp", { "--fade": "0px" }, P - 0.05);
+          tl.set("#demo-pill", { "--ins": clip(nameW) }, P - 0.05);
+          tl.set("#demo-content", { x: inset(nameW) }, P - 0.05);
+          tl.set(".demo-bloom", { opacity: 0 }, P - 0.05);
+          tl.set(lobes, { scaleY: 0.25, x: 0 }, P - 0.05);
+
+          keyDown(P);
+          tl.fromTo("#demo-pill-wrap", { opacity: 0, y: 18, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: "power3.out" }, P + 0.04);
+
+          // bloom rises as the voice starts
+          tl.to(".demo-bloom", { opacity: 1, duration: 0.3, ease: "power2.out" }, Wt - 0.2);
+          lobes.forEach((l, k) => {
+            tl.to(l, { scaleY: 1, duration: 0.5, ease: "power3.out" }, Wt - 0.2 + k * 0.03);
+            const d = 0.23 + 0.05 * k;
+            const span = Rt - (Wt + 0.35) - 0.05;
+            const reps = Math.max(0, Math.floor(span / d) - 1);
+            tl.fromTo(l, { scaleY: 1, x: 0 }, { scaleY: 0.6 + 0.06 * (k % 3), x: (k % 2 ? 12 : -12), duration: d, ease: "sine.inOut", repeat: reps, yoyo: true }, Wt + 0.35);
+          });
+
+          // app name gives way to the words
+          tl.to("#demo-name", { opacity: 0, duration: 0.15, ease: "power2.in" }, Wt - 0.12);
+
+          // words fade in; the pill widens with them, then the line glides left
+          let gliding = false;
+          words.forEach((w, k) => {
+            const t = T[k];
+            tl.fromTo(w, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.26, ease: "power3.out" }, t);
+            tl.to(w, { color: INK, duration: 0.3, ease: "power1.out" }, t + 0.42);
+            const pw = LEAD + Math.min(rights[k], AVAIL) + PADR;
+            tl.to("#demo-pill", { "--ins": clip(pw), duration: 0.34, ease: "power3.out" }, t);
+            tl.to("#demo-content", { x: inset(pw), duration: 0.34, ease: "power3.out" }, t);
+            const over = rights[k] - AVAIL;
+            if (over > 0) {
+              tl.to(track, { x: -over, duration: 0.42, ease: "power2.out" }, t);
+              if (!gliding) {
+                tl.to("#demo-vp", { "--fade": "34px", duration: 0.3, ease: "power1.out" }, t);
+                gliding = true;
+              }
+            }
+          });
+
+          // release: bloom settles, the pill shrinks away
+          keyUp(Rt);
+          tl.to(lobes, { scaleY: 0.2, x: 0, duration: 0.25, ease: "power2.in" }, Rt + 0.02);
+          tl.to(".demo-bloom", { opacity: 0, duration: 0.25, ease: "power2.in" }, Rt + 0.08);
+          const endW = 220;
+          tl.to("#demo-pill", { "--ins": clip(endW), duration: 0.3, ease: "power2.in" }, Rt + 0.18);
+          tl.to("#demo-content", { x: inset(endW), opacity: 0, duration: 0.22, ease: "power2.in" }, Rt + 0.18);
+          tl.to("#demo-pill-wrap", { opacity: 0, y: 10, duration: 0.3, ease: "power2.in" }, Rt + 0.18);
+          tl.set("#demo-content", { opacity: 1 }, Rt + 0.5);
+        }
+
+        // text lands in the note at the caret
+        function land(t, textSel) {
+          tl.set(textSel, { display: "inline" }, t);
+          tl.fromTo(textSel, { backgroundColor: "rgba(124,92,255,0.24)" }, { backgroundColor: "rgba(124,92,255,0)", duration: 1.1, ease: "power2.out" }, t);
+        }
+
+        // Beat 1: English
+        dictate(P1, W1, T1, words1, "#demo-track1", "#demo-track2", R1);
+        toRelease(R1);
+        land(L1, "#demo-t1");
+
+        // Return: caret moves to a new line, hint resets
+        tl.set("#demo-c1", { display: "none" }, RET);
+        tl.set("#demo-p2", { display: "block" }, RET);
+        tl.set("#demo-c2", { display: "inline-block" }, RET);
+        toHold(RET - 0.1);
+
+        // Beat 2: Indonesian
+        dictate(P2, W2, T2, words2, "#demo-track2", "#demo-track1", R2);
+        toRelease(R2);
+        land(L2, "#demo-t2");
+
+        // Hint leaves, then the note clears back to its first frame for a seamless loop
+        tl.to(["#demo-key", "#demo-rel"], { opacity: 0, scale: 0.9, duration: 0.28, ease: "power2.in" }, L2 + 0.7);
+        tl.to("#demo-dict", { opacity: 0, duration: 0.3, ease: "power2.in" }, OUT);
+        tl.set(["#demo-t1", "#demo-t2", "#demo-c2", "#demo-p2"], { display: "none" }, OUT + 0.32);
+        tl.set("#demo-c1", { display: "inline-block" }, OUT + 0.32);
+        tl.to("#demo-dict", { opacity: 1, duration: 0.2, ease: "power1.out" }, OUT + 0.4);
+        tl.set({}, {}, LOOP);
+
+        window.__timelines["demo"] = tl;
+      }
+      document.fonts.ready.then(build);
+    })();
+  </script>
+</template>

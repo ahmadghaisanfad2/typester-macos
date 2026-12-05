@@ -1,0 +1,7 @@
+# HyperFrames caches and render artifacts
+.media/
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+.claude/
+snapshots/

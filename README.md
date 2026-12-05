@@ -10,8 +10,6 @@ A lightweight macOS menu bar app for speech-to-text dictation using [Soniox](htt
 
 ![Demo](Assets/demo.gif)
 
-<sub>The demo recording shows an earlier version of the app.</sub>
-
 ## What it does
 
 Alir lives in your menu bar and lets you dictate text directly into any application. Hold a key to speak or toggle recording with a hotkey — your words are automatically typed into the active text field.
