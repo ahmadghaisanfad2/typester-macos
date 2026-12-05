@@ -1,0 +1,8 @@
+{
+  "name": "alir-site",
+  "private": true,
+  "description": "Landing page in site/, served as Cloudflare Workers static assets (see wrangler.jsonc). Nothing to compile: this file only exists so the Cloudflare build command (npm install && npm run build) succeeds.",
+  "scripts": {
+    "build": "echo 'Static site in site/: nothing to build.'"
+  }
+}

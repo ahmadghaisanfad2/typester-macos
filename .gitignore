@@ -5,3 +5,4 @@ dist/
 .cursor/
 Vendor/llama/
 .wrangler/
+node_modules/
