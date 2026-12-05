@@ -236,6 +236,16 @@ public class SettingsStore: ObservableObject {
         }
     }
 
+    /// Clean each finished transcript with the on-device cleanup model before
+    /// pasting. Off by default: it needs a downloaded model and adds a short wait.
+    public static let defaultCleanupEnabled = false
+
+    @Published public var cleanupEnabled: Bool = SettingsStore.defaultCleanupEnabled {
+        didSet {
+            UserDefaults.standard.set(cleanupEnabled, forKey: cleanupEnabledKey)
+        }
+    }
+
     /// Strip hesitation fillers (uh, um, you know, …) before pasting.
     @Published public var removeFillerWords: Bool = true {
         didSet {
@@ -338,6 +348,7 @@ public class SettingsStore: ObservableObject {
     private let copyTranscriptToClipboardKey = "copyTranscriptToClipboard"
     private let removeFillerWordsKey = "removeFillerWords"
     private let addSpaceAfterTranscriptionKey = "addSpaceAfterTranscription"
+    private let cleanupEnabledKey = "dictationCleanupEnabled"
     private let transcriptStyleKey = "transcriptStyle"
     private let showFloatingPillKey = "showFloatingPill"
     private let pillEdgeKey = "pillEdge"
@@ -698,6 +709,9 @@ public class SettingsStore: ObservableObject {
         }
         if UserDefaults.standard.object(forKey: addSpaceAfterTranscriptionKey) != nil {
             addSpaceAfterTranscription = UserDefaults.standard.bool(forKey: addSpaceAfterTranscriptionKey)
+        }
+        if UserDefaults.standard.object(forKey: cleanupEnabledKey) != nil {
+            cleanupEnabled = UserDefaults.standard.bool(forKey: cleanupEnabledKey)
         }
         if UserDefaults.standard.object(forKey: showFloatingPillKey) != nil {
             showFloatingPill = UserDefaults.standard.bool(forKey: showFloatingPillKey)

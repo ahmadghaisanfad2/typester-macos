@@ -62,6 +62,30 @@ final class LocalModelStoreTests: XCTestCase {
         XCTAssertEqual(store.activeModelID, large.model.id)
     }
 
+    func testCleanupStoreKeepsItsOwnActiveModel() async {
+        let transport = MockModelTransport(fixtures: [small, large])
+        let speech = makeStore(transport)
+        await install(speech, small.model.id)
+
+        let cleanupRoot = root.appendingPathComponent("cleanup", isDirectory: true)
+        let cleanup = LocalModelStore(
+            modelsDirectory: cleanupRoot,
+            transport: transport,
+            defaults: defaults,
+            catalog: [large.model],
+            retryDelay: { _ in },
+            hardware: HardwareProfile(chip: .appleSilicon, memoryBytes: 16 << 30, freeDiskBytes: 100 << 30),
+            activeModelKey: "cleanupActiveModelID"
+        )
+        XCTAssertNil(cleanup.activeModelID, "the speech model must not leak into the cleanup store")
+        guard let task = cleanup.install(large.model.id) else { return XCTFail("install did not start") }
+        await task.value
+        XCTAssertEqual(cleanup.activeModelID, large.model.id)
+        XCTAssertEqual(defaults.string(forKey: "cleanupActiveModelID"), large.model.id)
+        XCTAssertEqual(defaults.string(forKey: "localActiveModelID"), small.model.id)
+        XCTAssertEqual(cleanup.activeModelFolder, cleanupRoot.appendingPathComponent(large.model.id, isDirectory: true))
+    }
+
     func testStateSurvivesRelaunch() async {
         let transport = MockModelTransport(fixtures: [small, large])
         let store = makeStore(transport)

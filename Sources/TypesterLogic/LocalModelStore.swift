@@ -48,7 +48,16 @@ public enum LocalModelInstallState: Equatable, Sendable {
 /// from any thread. (`@unchecked Sendable`: every mutable property is touched
 /// on the main thread only, except the lock-guarded active-folder snapshot.)
 public final class LocalModelStore: ObservableObject, @unchecked Sendable {
+    /// Speech models for the Local provider.
     public static let shared = LocalModelStore()
+
+    /// Text models for dictation cleanup, kept apart from the speech models
+    /// (own folder, own active model).
+    public static let cleanup = LocalModelStore(
+        modelsDirectory: defaultModelsDirectory(folderName: "cleanup-models"),
+        catalog: CleanupModelCatalog.all,
+        activeModelKey: "cleanupActiveModelID"
+    )
 
     @Published public private(set) var states: [String: LocalModelInstallState] = [:]
     @Published public private(set) var activeModelID: String?
@@ -70,7 +79,7 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
     private let snapshotLock = NSLock()
     private var activeFolderSnapshot: URL?
 
-    private static let activeModelKey = "localActiveModelID"
+    private let activeModelKey: String
     /// Seconds between progress updates sent to SwiftUI.
     private static let progressInterval: TimeInterval = 1.0 / 15
 
@@ -83,7 +92,8 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         retryDelay: @escaping @Sendable (Int) async -> Void = { attempt in
             try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
         },
-        hardware: HardwareProfile? = nil
+        hardware: HardwareProfile? = nil,
+        activeModelKey: String = "localActiveModelID"
     ) {
         let directory = modelsDirectory ?? Self.defaultModelsDirectory(fileManager: fileManager)
         self.modelsDirectory = directory
@@ -93,19 +103,20 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
         self.catalog = catalog
         self.hardware = hardware ?? HardwareProfile.current(storageURL: directory)
         self.fixedHardware = hardware != nil
-        self.activeModelID = defaults.string(forKey: Self.activeModelKey)
+        self.activeModelKey = activeModelKey
+        self.activeModelID = defaults.string(forKey: activeModelKey)
         emptyTrash()
         refresh()
     }
 
     private let fixedHardware: Bool
 
-    public static func defaultModelsDirectory(fileManager: FileManager = .default) -> URL {
+    public static func defaultModelsDirectory(folderName: String = "models", fileManager: FileManager = .default) -> URL {
         let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
         return appSupport
             .appendingPathComponent("Typester", isDirectory: true)
-            .appendingPathComponent("models", isDirectory: true)
+            .appendingPathComponent(folderName, isDirectory: true)
     }
 
     // MARK: Paths
@@ -208,9 +219,9 @@ public final class LocalModelStore: ObservableObject, @unchecked Sendable {
             activeModelID = id
         }
         if let id {
-            defaults.set(id, forKey: Self.activeModelKey)
+            defaults.set(id, forKey: activeModelKey)
         } else {
-            defaults.removeObject(forKey: Self.activeModelKey)
+            defaults.removeObject(forKey: activeModelKey)
         }
         let folder = id.map(installedFolder(for:))
         snapshotLock.lock()

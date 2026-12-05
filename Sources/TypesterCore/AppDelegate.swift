@@ -6,6 +6,22 @@ import CoreAudio
 import ServiceManagement
 import TypesterCore
 
+/// A finished session's audio and target app, taken when the session ends so
+/// its history entry is right even when the paste waits for cleanup.
+private struct SessionRecording {
+    let pcm: Data
+    let appName: String
+    let sampleRate: Double
+}
+
+/// What happens once a transcript is ready to paste.
+private enum TranscriptDelivery {
+    /// Live dictation; `saveHistory` ends the session.
+    case dictation(saveHistory: Bool, recording: SessionRecording?)
+    /// A history entry transcribed again.
+    case retranscription(entryID: UUID?)
+}
+
 public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
@@ -67,6 +83,12 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Uptime when the press-to-speak key started the current recording.
     private var pressActivatedAt: TimeInterval?
     private var sessionPastedText = ""
+    /// Finished transcripts on their way to the paste, in dictation order;
+    /// some may still be with the cleanup model. Flushed whenever a session
+    /// starts, is discarded or fails, so nothing waits across sessions.
+    private lazy var deliveryQueue = TranscriptDeliveryQueue<TranscriptDelivery> { [weak self] text, delivery in
+        self?.finishDelivery(text, delivery)
+    }
     private var isRetranscribing = false
     private var retranscribeEntryID: UUID?
     private var pendingFinalizeWorkItem: DispatchWorkItem?
@@ -125,6 +147,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Create the Local model store on the main thread (its published state
         // only changes there) and pick up models installed in earlier runs.
         _ = LocalModelStore.shared
+        _ = LocalModelStore.cleanup
         sttProvider = createSTTProvider()
         setupIcons()
         setupStatusItem()
@@ -855,6 +878,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.disarmEscapeCancel()
             self.subtitleOverlay.hide()
             self.audioRecorder.stopRecording()
+            // Earlier utterances of this session paste first (untouched if
+            // still being cleaned) and count towards its history.
+            self.deliveryQueue.flush()
             let current = TranscriptPastePayload.resolve(
                 accumulatedText: self.accumulatedText,
                 lastInterimText: self.lastInterimText
@@ -1113,6 +1139,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         disarmEscapeCancel()
         subtitleOverlay.hide()
 
+        deliveryQueue.flush()
         let current = currentSessionText()
         let historyText: String
         if sessionPastedText.isEmpty {
@@ -1577,70 +1604,106 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return recentItem
     }
 
+    /// Hands the finished utterance (paste on pause) or session to the
+    /// delivery queue. Everything that belongs to this session is captured
+    /// now, so a paste that waits for cleanup still lands with its own audio
+    /// and history even if a new dictation starts meanwhile.
     private func pasteAccumulatedTranscript(saveHistory: Bool) {
         let raw = TranscriptPastePayload.resolve(
             accumulatedText: accumulatedText,
             lastInterimText: lastInterimText
         )
+        resetTranscriptSession()
 
-        defer {
-            resetTranscriptSession()
-        }
-
-        if let text = raw {
-            lastTranscript = text
-            let replaced = SettingsStore.shared.applyReplacements(text)
-            // A later paste-on-pause chunk continues the sentence when the
-            // previous chunk did not end one, so it must not open with a capital.
-            let formatted = TranscriptFormatter.format(
-                replaced,
-                removeFillers: SettingsStore.shared.removeFillerWords,
-                style: SettingsStore.shared.transcriptStyle,
-                preservedTerms: SettingsStore.shared.sonioxTerms,
-                continuesSentence: TranscriptFormatter.continuesSentence(after: sessionPastedText)
-            )
-            let pasteText = TranscriptPasteSpacing.pasteText(
-                formatted,
-                addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription,
-                continuesSession: !sessionPastedText.isEmpty
-            )
-            textPaster.paste(
-                pasteText,
-                observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
-            )
-            let stored = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if sessionPastedText.isEmpty {
-                sessionPastedText = stored
-            } else {
-                sessionPastedText += " " + stored
-            }
+        var text = ""
+        if let raw {
+            lastTranscript = raw
+            text = SettingsStore.shared.applyReplacements(raw)
             // Only audio after this checkpoint needs replaying on a reconnect
             // when paste-on-pause is enabled.
             uncommittedAudioPCM.clear()
         }
+        let recording = saveHistory ? takeSessionRecording() : nil
+        deliveryQueue.enqueue(
+            text,
+            payload: .dictation(saveHistory: saveHistory, recording: recording),
+            cleanup: cleanupStep(for: text)
+        )
+    }
 
-        if saveHistory {
-            let historyText = sessionPastedText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if historyText.isEmpty {
-                saveSessionToHistory(text: "", status: .failed)
-            } else {
-                saveSessionToHistory(text: historyText, status: .succeeded)
+    /// The on-device cleanup for one transcript, or `nil` to paste it as is
+    /// (cleanup off, no model, or nothing to clean). Never fails: on timeout
+    /// or error the transcript comes back untouched.
+    private func cleanupStep(for text: String) -> TranscriptDeliveryQueue<TranscriptDelivery>.Cleanup? {
+        guard !text.isEmpty, let cleaner = TranscriptCleanupService.shared.activeCleaner() else { return nil }
+        return { text in await TranscriptCleanup.run(text, cleaner: cleaner).text }
+    }
+
+    private func finishDelivery(_ text: String, _ delivery: TranscriptDelivery) {
+        switch delivery {
+        case .dictation(let saveHistory, let recording):
+            if !text.isEmpty {
+                pasteDictatedText(text)
             }
-            sessionPastedText = ""
-        }
-        // After the paste, not before it (see `saveSessionToHistory`).
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.postPasteWorkDelay) { [weak self] in
-            self?.rebuildMenu()
+            if saveHistory {
+                let historyText = sessionPastedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                writeHistory(text: historyText, status: historyText.isEmpty ? .failed : .succeeded, recording: recording)
+                sessionPastedText = ""
+            }
+            // After the paste, not before it (see `writeHistory`).
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.postPasteWorkDelay) { [weak self] in
+                self?.rebuildMenu()
+            }
+        case .retranscription(let entryID):
+            pasteRetranscribedText(text, entryID: entryID)
         }
     }
 
-    private func saveSessionToHistory(text: String, status: TranscriptEntryStatus) {
-        guard !sessionAudioPCM.isEmpty else { return }
-        let pcm = sessionAudioPCM.take()
-        let appName = sessionAppName
-        let sampleRate = sessionSampleRate
-        uncommittedAudioPCM.clear()
+    private func pasteDictatedText(_ text: String) {
+        // A later paste-on-pause chunk continues the sentence when the
+        // previous chunk did not end one, so it must not open with a capital.
+        let formatted = TranscriptFormatter.format(
+            text,
+            removeFillers: SettingsStore.shared.removeFillerWords,
+            style: SettingsStore.shared.transcriptStyle,
+            preservedTerms: SettingsStore.shared.sonioxTerms,
+            continuesSentence: TranscriptFormatter.continuesSentence(after: sessionPastedText)
+        )
+        let pasteText = TranscriptPasteSpacing.pasteText(
+            formatted,
+            addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription,
+            continuesSession: !sessionPastedText.isEmpty
+        )
+        textPaster.paste(
+            pasteText,
+            observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
+        )
+        let stored = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sessionPastedText.isEmpty {
+            sessionPastedText = stored
+        } else {
+            sessionPastedText += " " + stored
+        }
+    }
 
+    /// Takes the session's audio, app and sample rate for its history entry.
+    private func takeSessionRecording() -> SessionRecording? {
+        guard !sessionAudioPCM.isEmpty else { return nil }
+        let recording = SessionRecording(
+            pcm: sessionAudioPCM.take(),
+            appName: sessionAppName,
+            sampleRate: sessionSampleRate
+        )
+        uncommittedAudioPCM.clear()
+        return recording
+    }
+
+    private func saveSessionToHistory(text: String, status: TranscriptEntryStatus) {
+        writeHistory(text: text, status: status, recording: takeSessionRecording())
+    }
+
+    private func writeHistory(text: String, status: TranscriptEntryStatus, recording: SessionRecording?) {
+        guard let recording else { return }
         // Written just after the paste lands: the audio file (~2 MB per minute)
         // and index are written synchronously, and the ⌘V paste path posts
         // its keystroke ~50 ms after this call, so writing now delayed it.
@@ -1650,9 +1713,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 _ = try self.historyStore.add(
                     text: text,
                     status: status,
-                    appName: appName,
-                    sampleRate: sampleRate,
-                    audioPCM: pcm
+                    appName: recording.appName,
+                    sampleRate: recording.sampleRate,
+                    audioPCM: recording.pcm
                 )
             } catch {
                 Debug.log("Failed to save transcript history: \(error.localizedDescription)")
@@ -1836,8 +1899,19 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         lastTranscript = text
         let replaced = SettingsStore.shared.applyReplacements(text)
-        let formatted = TranscriptFormatter.format(
+        deliveryQueue.enqueue(
             replaced,
+            payload: .retranscription(entryID: retranscribeEntryID),
+            cleanup: cleanupStep(for: replaced)
+        )
+
+        finishRetranscribe(success: true)
+        sttProvider.disconnect()
+    }
+
+    private func pasteRetranscribedText(_ text: String, entryID: UUID?) {
+        let formatted = TranscriptFormatter.format(
+            text,
             removeFillers: SettingsStore.shared.removeFillerWords,
             style: SettingsStore.shared.transcriptStyle,
             preservedTerms: SettingsStore.shared.sonioxTerms
@@ -1852,15 +1926,12 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             keepsClipboardText: SettingsStore.shared.copyTranscriptToClipboard
         )
 
-        if let id = retranscribeEntryID,
+        if let id = entryID,
            var entry = historyStore.entries.first(where: { $0.id == id }) {
             entry.text = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
             entry.status = .succeeded
             try? historyStore.update(entry)
         }
-
-        finishRetranscribe(success: true)
-        sttProvider.disconnect()
     }
 
     private func finishRetranscribe(success: Bool) {
@@ -2200,6 +2271,10 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         finalizeRequestedAt = nil
         cancelConnectionRecovery()
         statusItem.button?.image = recordingIcon
+        // A previous dictation still being cleaned pastes now, as is, before
+        // this session's state is reset.
+        deliveryQueue.flush()
+        TranscriptCleanupService.shared.prewarm()
         resetTranscriptSession()
         sessionAudioPCM.clear()
         uncommittedAudioPCM.clear()
@@ -2303,6 +2378,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         sessionDiscarded = true
         isRecording = false
         cancelConnectionRecovery()
+        deliveryQueue.flush()
         resetTranscriptSession()
         sessionAudioPCM.clear()
         uncommittedAudioPCM.clear()

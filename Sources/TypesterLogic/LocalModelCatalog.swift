@@ -73,10 +73,13 @@ public struct LocalModelManifest: Equatable, Sendable {
 /// Model family, as shown to the user.
 public enum LocalModelFamily: String, Codable, Sendable {
     case whisper
+    /// Text models used for dictation cleanup.
+    case qwen
 
     public var displayName: String {
         switch self {
         case .whisper: return "OpenAI Whisper"
+        case .qwen: return "Qwen 3.5"
         }
     }
 }
