@@ -360,6 +360,10 @@
   .logos li.rec img { width: 68px; height: 68px; border-radius: 18px; }
   .logos li.rec b { font-size: 21px; }
   .logos li.rec small { font-size: 12px; font-weight: 700; color: var(--b2); background: rgba(124,92,255,.1); border-radius: 999px; padding: 3px 9px; margin-left: 6px; vertical-align: 3px; }
+  .logos li.local { grid-column: 1 / -1; }
+  .logos li .mac { width: 52px; height: 52px; border-radius: 14px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, #3a3a3f, #1d1d1f); box-shadow: 0 0 0 1px var(--line), 0 4px 10px -4px rgba(0,0,0,.18); }
+  .logos li .mac svg { width: 28px; height: 28px; }
+  .logos li.local small { font-size: 12px; font-weight: 700; color: #1a8f4c; background: rgba(40,180,100,.12); border-radius: 999px; padding: 3px 9px; margin-left: 6px; vertical-align: 2px; }
   .logos li.rec span { font-size: 15px; }
   /* Both columns share one height: heading + $1 card on the left, the logo grid fills the right */
   #providers .split { align-items: stretch; }
@@ -367,6 +371,6 @@
   #providers .price { margin-top: auto; padding: 30px 34px; gap: 24px; }
   #providers .price b { font-size: 92px; }
   #providers .price span { font-size: 19px; line-height: 1.45; }
-  #providers .logos { height: 100%; grid-template-rows: 1.3fr 1fr 1fr; }
+  #providers .logos { height: 100%; grid-template-rows: 1.3fr 1fr 1fr 1fr; }
   @media (max-width: 900px) { #providers .logos { height: auto; grid-template-rows: none; } #providers .price { margin-top: 32px; } }
   @media (max-width: 520px) { .logos { grid-template-columns: 1fr; } #providers .price { flex-direction: column; align-items: flex-start; } #providers .price b { font-size: 84px; } }
