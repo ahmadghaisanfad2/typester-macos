@@ -2,8 +2,7 @@
 
 <img src="Assets/icon-preview.png" alt="Alir icon" width="128" align="right">
 
-*Alir* is Indonesian for "flow". Formerly **Typester** — same app, new name; settings,
-API keys and permissions carry over.
+*Alir* is Indonesian for "flow".
 
 [![Tests](https://github.com/ahmadghaisanfad2/alir/actions/workflows/tests.yml/badge.svg)](https://github.com/ahmadghaisanfad2/alir/actions/workflows/tests.yml)
 
@@ -11,7 +10,7 @@ A lightweight macOS menu bar app for speech-to-text dictation using [Soniox](htt
 
 ![Demo](Assets/demo.gif)
 
-<sub>The demo recording predates the rename and the current caption design.</sub>
+<sub>The demo recording shows an earlier version of the app.</sub>
 
 ## What it does
 
