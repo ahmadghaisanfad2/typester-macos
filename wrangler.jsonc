@@ -1,0 +1,17 @@
+// The landing page at alir.fadfad.my.id: static files in site/, served by
+// Cloudflare Workers static assets (no Worker code). Release data (version,
+// download link, changelog) is fetched live from the GitHub Releases API in
+// the browser, so publishing a release needs no redeploy.
+// Deploy: `npx wrangler deploy`, or push to main once the repo is connected
+// under Workers & Pages > alir > Settings > Build.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alir",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site"
+  },
+  "routes": [
+    { "pattern": "alir.fadfad.my.id", "custom_domain": true }
+  ]
+}
