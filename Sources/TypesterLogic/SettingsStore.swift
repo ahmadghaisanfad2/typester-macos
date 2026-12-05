@@ -236,13 +236,46 @@ public class SettingsStore: ObservableObject {
         }
     }
 
-    /// Clean each finished transcript with the on-device cleanup model before
-    /// pasting. Off by default: it needs a downloaded model and adds a short wait.
-    public static let defaultCleanupEnabled = false
+    /// What cleans each finished transcript before pasting. Off by default:
+    /// on-device needs a downloaded model, cloud sends the text to a provider,
+    /// and both add a short wait.
+    public static let defaultCleanupEngine: CleanupEngine = .off
 
-    @Published public var cleanupEnabled: Bool = SettingsStore.defaultCleanupEnabled {
+    @Published public var cleanupEngine: CleanupEngine = SettingsStore.defaultCleanupEngine {
         didSet {
-            UserDefaults.standard.set(cleanupEnabled, forKey: cleanupEnabledKey)
+            UserDefaults.standard.set(cleanupEngine.rawValue, forKey: cleanupEngineKey)
+        }
+    }
+
+    /// True when any cleanup engine is chosen.
+    public var cleanupEnabled: Bool { cleanupEngine != .off }
+
+    /// Provider used when `cleanupEngine` is `.cloud`; its saved dictation key is reused.
+    @Published public var cleanupCloudProvider: CloudCleanupProvider = .openai {
+        didSet {
+            UserDefaults.standard.set(cleanupCloudProvider.rawValue, forKey: cleanupCloudProviderKey)
+        }
+    }
+
+    /// Chosen cloud cleanup model per provider (raw value → model id). A
+    /// provider without an entry uses its default model.
+    @Published public private(set) var cleanupCloudModelIDs: [String: String] = [:] {
+        didSet {
+            UserDefaults.standard.set(cleanupCloudModelIDs, forKey: cleanupCloudModelsKey)
+        }
+    }
+
+    public func cleanupCloudModelID(for provider: CloudCleanupProvider) -> String {
+        provider.model(for: cleanupCloudModelIDs[provider.rawValue]).id
+    }
+
+    /// Stores the model for `provider`; a blank id restores the default.
+    public func setCleanupCloudModelID(_ id: String, for provider: CloudCleanupProvider) {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == provider.defaultModelID {
+            cleanupCloudModelIDs[provider.rawValue] = nil
+        } else {
+            cleanupCloudModelIDs[provider.rawValue] = trimmed
         }
     }
 
@@ -348,7 +381,11 @@ public class SettingsStore: ObservableObject {
     private let copyTranscriptToClipboardKey = "copyTranscriptToClipboard"
     private let removeFillerWordsKey = "removeFillerWords"
     private let addSpaceAfterTranscriptionKey = "addSpaceAfterTranscription"
-    private let cleanupEnabledKey = "dictationCleanupEnabled"
+    /// The on/off switch from before the cloud option; read once to migrate.
+    private let legacyCleanupEnabledKey = "dictationCleanupEnabled"
+    private let cleanupEngineKey = "dictationCleanupEngine"
+    private let cleanupCloudProviderKey = "dictationCleanupCloudProvider"
+    private let cleanupCloudModelsKey = "dictationCleanupCloudModels"
     private let transcriptStyleKey = "transcriptStyle"
     private let showFloatingPillKey = "showFloatingPill"
     private let pillEdgeKey = "pillEdge"
@@ -710,8 +747,19 @@ public class SettingsStore: ObservableObject {
         if UserDefaults.standard.object(forKey: addSpaceAfterTranscriptionKey) != nil {
             addSpaceAfterTranscription = UserDefaults.standard.bool(forKey: addSpaceAfterTranscriptionKey)
         }
-        if UserDefaults.standard.object(forKey: cleanupEnabledKey) != nil {
-            cleanupEnabled = UserDefaults.standard.bool(forKey: cleanupEnabledKey)
+        if let raw = UserDefaults.standard.string(forKey: cleanupEngineKey),
+           let engine = CleanupEngine(rawValue: raw) {
+            cleanupEngine = engine
+        } else if UserDefaults.standard.bool(forKey: legacyCleanupEnabledKey) {
+            // The old switch only ever meant the on-device model.
+            cleanupEngine = .onDevice
+        }
+        if let raw = UserDefaults.standard.string(forKey: cleanupCloudProviderKey),
+           let provider = CloudCleanupProvider(rawValue: raw) {
+            cleanupCloudProvider = provider
+        }
+        if let models = UserDefaults.standard.dictionary(forKey: cleanupCloudModelsKey) as? [String: String] {
+            cleanupCloudModelIDs = models
         }
         if UserDefaults.standard.object(forKey: showFloatingPillKey) != nil {
             showFloatingPill = UserDefaults.standard.bool(forKey: showFloatingPillKey)

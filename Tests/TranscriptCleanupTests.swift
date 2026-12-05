@@ -193,8 +193,12 @@ final class TranscriptCleanupTests: XCTestCase {
         XCTAssertEqual(TranscriptCleanupService.modelFile(in: folder).lastPathComponent, CleanupModelCatalog.modelFileName)
     }
 
-    func testCleanupIsOffByDefault() {
-        XCTAssertFalse(SettingsStore.defaultCleanupEnabled)
+    func testOnDeviceEngineIgnoresTheCloudCleaner() {
+        let service = TranscriptCleanupService(engine: { .onDevice }, modelFile: { nil }, runner: RecordingRunner(), cloudCleaner: {
+            XCTFail("on-device must not build a cloud cleaner")
+            return nil
+        })
+        XCTAssertNil(service.activeCleaner())
     }
 }
 

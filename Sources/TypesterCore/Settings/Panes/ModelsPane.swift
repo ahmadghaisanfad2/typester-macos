@@ -140,7 +140,7 @@ struct ModelsPane: View {
             footer: "After Alir transcribes, a small language model on this Mac fixes punctuation, removes filler words and corrects obvious slips before the text is typed. It never translates. If it takes more than a few seconds or answers oddly, Alir types the transcript as is.",
             anchor: .cleanupModels
         ) {
-            CleanupToggleRow(title: "Clean up dictation", subtitle: cleanupSubtitle)
+            CleanupToggleRow(title: "Clean up on this Mac", subtitle: cleanupSubtitle)
 
             ForEach(assessments, id: \.model.id) { assessment in
                 LocalModelRow(
@@ -164,9 +164,14 @@ struct ModelsPane: View {
         guard let model = cleanupStore.activeModel else {
             return "Download a cleanup model below first."
         }
-        return settings.cleanupEnabled
-            ? "On, with \(model.name). Adds about a second before each paste."
-            : "Off. Turn on to clean each transcript with \(model.name)."
+        switch settings.cleanupEngine {
+        case .onDevice:
+            return "On, with \(model.name). Adds about a second before each paste."
+        case .cloud:
+            return "Cleanup uses \(settings.cleanupCloudProvider.displayName) now. Turn on to use \(model.name) on this Mac instead."
+        case .off:
+            return "Off. Turn on to clean each transcript with \(model.name)."
+        }
     }
 
     private func cleanupDeleteMessage(for model: LocalModel) -> String {
@@ -174,7 +179,7 @@ struct ModelsPane: View {
         if cleanupStore.activeModelID == model.id {
             if let next = cleanupStore.installedModels.filter({ $0.id != model.id }).max(by: { $0.accuracy < $1.accuracy }) {
                 text += " Cleanup will switch to \(next.name)."
-            } else if settings.cleanupEnabled {
+            } else if settings.cleanupEngine == .onDevice {
                 text += " Dictation will be typed without cleanup until you download another model."
             }
         }

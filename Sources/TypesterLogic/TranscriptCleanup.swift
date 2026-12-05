@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Cleaner
 
-/// Cleans one transcript: an on-device LLM, or a test double.
+/// Cleans one transcript: an on-device LLM, a cloud chat model, or a test double.
 public protocol TranscriptCleaning: Sendable {
     func clean(_ text: String) async throws -> String
 }
@@ -263,8 +263,25 @@ public enum CleanupPrompt {
         return prompt + turn(transcript)
     }
 
+    /// The same prompt as chat-completions messages, for cloud cleanup:
+    /// instructions, the worked examples as user / assistant turns, then the
+    /// transcript.
+    public static func chatMessages(for transcript: String, instructionRole: String = "system") -> [[String: String]] {
+        var messages = [["role": instructionRole, "content": system]]
+        for example in examples {
+            messages.append(["role": "user", "content": tagged(example.input)])
+            messages.append(["role": "assistant", "content": example.output])
+        }
+        messages.append(["role": "user", "content": tagged(transcript)])
+        return messages
+    }
+
+    static func tagged(_ transcript: String) -> String {
+        openTag + transcript + closeTag
+    }
+
     private static func turn(_ transcript: String) -> String {
-        "<|im_start|>user\n\(openTag)\(transcript)\(closeTag)<|im_end|>\n"
+        "<|im_start|>user\n\(tagged(transcript))<|im_end|>\n"
             + "<|im_start|>assistant\n<think>\n\n</think>\n\n"
     }
 }

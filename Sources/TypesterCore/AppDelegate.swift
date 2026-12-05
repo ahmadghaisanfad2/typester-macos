@@ -1631,8 +1631,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    /// The on-device cleanup for one transcript, or `nil` to paste it as is
-    /// (cleanup off, no model, or nothing to clean). Never fails: on timeout
+    /// The cleanup for one transcript (on-device or cloud), or `nil` to paste
+    /// it as is (cleanup off, no model or key, or nothing to clean). Never fails: on timeout
     /// or error the transcript comes back untouched.
     private func cleanupStep(for text: String) -> TranscriptDeliveryQueue<TranscriptDelivery>.Cleanup? {
         guard !text.isEmpty, let cleaner = TranscriptCleanupService.shared.activeCleaner() else { return nil }

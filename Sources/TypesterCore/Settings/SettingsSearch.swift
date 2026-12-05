@@ -73,7 +73,8 @@ enum SettingsSearchIndex {
             .init(pane: .dictation, title: "Remove filler words", anchor: .transcription, keywords: ["um", "uh", "filler", "hesitation"]),
             .init(pane: .dictation, title: "Add a space after transcription", anchor: .transcription, keywords: ["space", "trailing space", "spacing", "join"]),
             .init(pane: .dictation, title: "Punctuation", anchor: .transcription, keywords: ["style", "transcript style", "casual", "minimal"]),
-            .init(pane: .dictation, title: "Clean up with on-device AI", anchor: .cleanup, keywords: ["cleanup", "clean up", "llm", "ai", "grammar", "fix", "filler", "qwen"]),
+            .init(pane: .dictation, title: "Clean up dictation", anchor: .cleanup, keywords: ["cleanup", "clean up", "llm", "ai", "grammar", "fix", "filler", "qwen", "on-device"]),
+            .init(pane: .dictation, title: "Cloud cleanup", anchor: .cleanup, keywords: ["cloud", "api", "openai", "openrouter", "xai", "grok", "gpt", "gemini"]),
             .init(pane: .dictation, title: "Focus on my voice", anchor: .voiceFocus, keywords: ["speaker", "noise", "voice isolation", "diarization"]),
             .init(pane: .dictation, title: "macOS mic mode", anchor: .voiceFocus, keywords: ["microphone mode", "voice isolation", "wide spectrum"]),
 
