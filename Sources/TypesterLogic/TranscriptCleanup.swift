@@ -281,7 +281,10 @@ public enum CleanupPrompt {
     }
 
     private static func turn(_ transcript: String) -> String {
-        "<|im_start|>user\n\(tagged(transcript))<|im_end|>\n"
+        // The on-device prompt is tokenized with special tokens enabled, so a
+        // literal "<|" spoken or replaced into the transcript is broken up.
+        let safe = transcript.replacingOccurrences(of: "<|", with: "< |")
+        return "<|im_start|>user\n\(tagged(safe))<|im_end|>\n"
             + "<|im_start|>assistant\n<think>\n\n</think>\n\n"
     }
 }

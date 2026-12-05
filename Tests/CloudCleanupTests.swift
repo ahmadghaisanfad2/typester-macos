@@ -290,7 +290,7 @@ final class CloudCleanupPipelineTests: XCTestCase {
 
     func testHTTPErrorFallsBackToRawText() async throws {
         MockURLProtocol.respond { _, _ in
-            .init(status: 401, body: Data(#"{"error":{"message":"Invalid API key"}}"#.utf8))
+            .init(status: 401, body: Data(#"{"error":{"message":"Incorrect API key provided: sk-abc***wxyz"}}"#.utf8))
         }
         let raw = "um halo semua"
         let outcome = await TranscriptCleanup.run(raw, cleaner: client(.openai))
@@ -300,7 +300,20 @@ final class CloudCleanupPipelineTests: XCTestCase {
             _ = try await client(.openai).clean(raw)
             XCTFail("Expected an HTTP error")
         } catch {
-            XCTAssertEqual(error as? CloudCleanupError, .http(status: 401, message: "Invalid API key"))
+            // The provider's text (which echoes a masked key) is not kept.
+            XCTAssertEqual(error as? CloudCleanupError, .http(status: 401, message: "The saved API key was rejected."))
+        }
+    }
+
+    func testOtherHTTPErrorsKeepTheProviderMessage() async {
+        MockURLProtocol.respond { _, _ in
+            .init(status: 429, body: Data(#"{"error":{"message":"Rate limit reached"}}"#.utf8))
+        }
+        do {
+            _ = try await client(.openrouter).clean("halo")
+            XCTFail("Expected an HTTP error")
+        } catch {
+            XCTAssertEqual(error as? CloudCleanupError, .http(status: 429, message: "Rate limit reached"))
         }
     }
 

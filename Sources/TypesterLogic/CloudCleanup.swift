@@ -195,7 +195,9 @@ public struct CloudCleanupClient: TranscriptCleaning {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            throw CloudCleanupError.http(status: status, message: Self.errorMessage(from: data))
+            // Auth errors can echo a masked key fragment; keep that out of logs.
+            let message = (status == 401 || status == 403) ? "The saved API key was rejected." : Self.errorMessage(from: data)
+            throw CloudCleanupError.http(status: status, message: message)
         }
         return try Self.parseResponse(data)
     }

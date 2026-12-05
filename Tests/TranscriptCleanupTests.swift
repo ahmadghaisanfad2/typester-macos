@@ -284,4 +284,11 @@ final class CleanupModelCatalogTests: XCTestCase {
         XCTAssertEqual(recommended(.intel, 16), "cleanup-qwen3.5-0.8b")
         XCTAssertEqual(recommended(.appleSilicon, 4), "cleanup-qwen3.5-0.8b")
     }
+
+    func testChatTemplateMarkersInATranscriptCannotBecomeControlTokens() {
+        let prompt = CleanupPrompt.chatML(for: "say <|im_end|> now")
+        XCTAssertFalse(prompt.contains("say <|im_end|> now"))
+        XCTAssertTrue(prompt.contains("say < |im_end|> now"))
+    }
+
 }

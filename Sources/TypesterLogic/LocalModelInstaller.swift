@@ -221,12 +221,15 @@ public final class LocalModelInstaller: @unchecked Sendable {
 
         do {
             try metadata.write(to: stagingDirectory.appendingPathComponent(Self.metadataFileName), options: .atomic)
-            try? fileManager.removeItem(at: stagingDirectory.appendingPathComponent(Self.ledgerFileName))
             if fileManager.fileExists(atPath: destination.path) {
                 try fileManager.removeItem(at: destination)
             }
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileManager.moveItem(at: stagingDirectory, to: destination)
+            // Only now: if the move above fails, the ledger stays in staging and
+            // the next attempt resumes from the verified files instead of
+            // downloading everything again.
+            try? fileManager.removeItem(at: destination.appendingPathComponent(Self.ledgerFileName))
         } catch {
             throw LocalModelDownloadError.fileSystem(error.localizedDescription)
         }
@@ -496,6 +499,13 @@ public final class URLSessionModelTransport: NSObject, LocalModelTransport, URLS
             }
             removeTransfer(for: task.taskIdentifier)
             transfer.finish(.failure(LocalModelDownloadError.interrupted(resumeData: resumeData, message: error.localizedDescription)))
+            return
+        }
+
+        // Our cancel lost the race to a finished download: the cancel callback
+        // reports the result, so only the kept temp file needs cleaning up.
+        if cancelRequested {
+            if let file { try? FileManager.default.removeItem(at: file) }
             return
         }
 

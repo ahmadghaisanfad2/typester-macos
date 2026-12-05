@@ -16,8 +16,10 @@ private struct SessionRecording {
 
 /// What happens once a transcript is ready to paste.
 private enum TranscriptDelivery {
-    /// Live dictation; `saveHistory` ends the session.
-    case dictation(saveHistory: Bool, recording: SessionRecording?)
+    /// Live dictation; `saveHistory` ends the session. `targetApp` is set
+    /// only when cleanup delays the paste: the app dictated into, so the text
+    /// still lands there if the user switched apps while it was being cleaned.
+    case dictation(saveHistory: Bool, recording: SessionRecording?, targetApp: pid_t?)
     /// A history entry transcribed again.
     case retranscription(entryID: UUID?)
 }
@@ -79,6 +81,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Audio since the last successful paste-on-pause checkpoint.
     private let uncommittedAudioPCM = AudioSessionBuffer()
     private var sessionAppName = ""
+    /// The app the current session dictates into (see `TranscriptDelivery`).
+    private var sessionAppPID: pid_t?
     private var sessionSampleRate: Double = 16_000
     /// Uptime when the press-to-speak key started the current recording.
     private var pressActivatedAt: TimeInterval?
@@ -1624,10 +1628,11 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             uncommittedAudioPCM.clear()
         }
         let recording = saveHistory ? takeSessionRecording() : nil
+        let cleanup = cleanupStep(for: text)
         deliveryQueue.enqueue(
             text,
-            payload: .dictation(saveHistory: saveHistory, recording: recording),
-            cleanup: cleanupStep(for: text)
+            payload: .dictation(saveHistory: saveHistory, recording: recording, targetApp: cleanup == nil ? nil : sessionAppPID),
+            cleanup: cleanup
         )
     }
 
@@ -1641,9 +1646,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func finishDelivery(_ text: String, _ delivery: TranscriptDelivery) {
         switch delivery {
-        case .dictation(let saveHistory, let recording):
+        case .dictation(let saveHistory, let recording, let targetApp):
             if !text.isEmpty {
-                pasteDictatedText(text)
+                pasteDictatedText(text, targetApp: targetApp)
             }
             if saveHistory {
                 let historyText = sessionPastedText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1659,7 +1664,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func pasteDictatedText(_ text: String) {
+    private func pasteDictatedText(_ text: String, targetApp: pid_t? = nil) {
         // A later paste-on-pause chunk continues the sentence when the
         // previous chunk did not end one, so it must not open with a capital.
         let formatted = TranscriptFormatter.format(
@@ -1674,15 +1679,41 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             addTrailingSpace: SettingsStore.shared.addSpaceAfterTranscription,
             continuesSession: !sessionPastedText.isEmpty
         )
-        textPaster.paste(
-            pasteText,
-            observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
-        )
+        pasteIntoTarget(targetApp, text: pasteText) { [weak self] in
+            _ = self?.textPaster.paste(
+                pasteText,
+                observeCorrections: SettingsStore.shared.automaticDictionaryLearningEnabled
+            )
+        }
         let stored = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
         if sessionPastedText.isEmpty {
             sessionPastedText = stored
         } else {
             sessionPastedText += " " + stored
+        }
+    }
+
+    /// Pastes into `targetApp` when it is set and another app came to the front
+    /// while cleanup ran: that app is brought back first, then the paste lands
+    /// a moment later. If it has quit, the text goes to the clipboard instead,
+    /// so it is never typed into the wrong app or lost. With no target (cleanup
+    /// off), pastes right away into the front app, as before.
+    private func pasteIntoTarget(_ targetApp: pid_t?, text: String, paste: @escaping () -> Void) {
+        let app = targetApp.flatMap { NSRunningApplication(processIdentifier: $0) }
+        switch DelayedPastePolicy.action(
+            target: targetApp,
+            frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            targetIsRunning: app.map { !$0.isTerminated } ?? false
+        ) {
+        case .pasteNow:
+            paste()
+        case .refocusThenPaste:
+            app?.activate(options: [])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: paste)
+        case .copyToClipboard:
+            Debug.log("Cleanup: dictated app has quit; transcript copied to the clipboard")
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text.trimmingCharacters(in: .whitespacesAndNewlines), forType: .string)
         }
     }
 
@@ -2289,6 +2320,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appName = frontApp?.localizedName ?? ""
         let appIcon = frontApp?.icon
         sessionAppName = appName
+        sessionAppPID = frontApp?.processIdentifier
         subtitleOverlay.show(appName: appName, appIcon: appIcon)
         armEscapeCancel()
 
