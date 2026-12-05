@@ -49,6 +49,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case .async:
                 return XaiAsyncClient()
             }
+        case .local:
+            return LocalWhisperClient()
         }
     }
 
@@ -120,6 +122,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Before any window or the HUD exists, so nothing renders in the
         // wrong appearance first.
         AppearanceController.shared.start()
+        // Create the Local model store on the main thread (its published state
+        // only changes there) and pick up models installed in earlier runs.
+        _ = LocalModelStore.shared
         sttProvider = createSTTProvider()
         setupIcons()
         setupStatusItem()
@@ -196,7 +201,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let environment = ProcessInfo.processInfo.environment
         let isQALaunch = environment["TYPESTER_FORCE_STABLE_SIGNING_MIGRATION_NOTICE"] == "1"
             || environment["TYPESTER_QA_PASTE"] != nil
-        let hasConfiguredAPIKey = isQALaunch || hasAPIKeyForCurrentProvider()
+        let hasConfiguredAPIKey = isQALaunch || isProviderConfigured()
         let microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         let accessibilityGranted = TextPaster.checkAccessibilityPermission()
         let needsPermissionSetup = PermissionSetup.shouldShowOnboarding(
@@ -476,8 +481,29 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func hasAPIKeyForCurrentProvider() -> Bool {
-        SettingsStore.shared.hasAPIKey(for: SettingsStore.shared.sttProvider)
+    /// Setup is done for the chosen provider: a saved key for the cloud
+    /// providers. Choosing Local counts even before a model is downloaded, so
+    /// onboarding does not come back on every launch; dictating then opens
+    /// Settings → Models.
+    private func isProviderConfigured() -> Bool {
+        let provider = SettingsStore.shared.sttProvider
+        return !provider.requiresAPIKey || SettingsStore.shared.hasAPIKey(for: provider)
+    }
+
+    /// The chosen provider can transcribe right now (key saved, or a Local
+    /// model installed and active).
+    private func isProviderReady() -> Bool {
+        SettingsStore.shared.isProviderReady(SettingsStore.shared.sttProvider)
+    }
+
+    /// Settings, opened where the missing piece is set up: the Models pane for
+    /// Local, the last pane (as before) otherwise.
+    private func openSettingsForMissingProviderSetup() {
+        if SettingsStore.shared.sttProvider.requiresAPIKey {
+            openSettings()
+        } else {
+            showSettings(pane: .models)
+        }
     }
 
     private func scheduleStableSigningMigrationNoticeIfNeeded(hasConfiguredAPIKey: Bool) {
@@ -710,6 +736,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case .async:
                 if sttProvider is XaiAsyncClient { return }
             }
+        case .local:
+            if sttProvider is LocalWhisperClient { return }
         }
 
         // Disconnect old provider
@@ -1714,8 +1742,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func startRetranscribe(entryID: UUID) {
         guard !isRecording, !isRetranscribing else { return }
-        guard hasAPIKeyForCurrentProvider() else {
-            openSettings()
+        guard isProviderReady() else {
+            openSettingsForMissingProviderSetup()
             return
         }
         guard let entry = historyStore.entries.first(where: { $0.id == entryID }),
@@ -1750,6 +1778,14 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func replayPCM(_ pcm: Data, sampleRate: Double) {
+        // Local transcribes the whole recording at once; tell it the
+        // recording's rate (history may hold 24 kHz OpenAI audio).
+        if let local = sttProvider as? LocalWhisperClient {
+            local.inputSampleRate = Int(sampleRate)
+            local.sendAudio(pcm)
+            local.sendFinalize()
+            return
+        }
         // Async Soniox / xAI upload one buffer — skip chunked realtime replay.
         if sttProvider is SonioxAsyncClient || sttProvider is XaiAsyncClient {
             sttProvider.sendAudio(pcm)
@@ -2142,13 +2178,14 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // A stored key macOS would not hand over: ask for it directly, rather
         // than sending the user to Settings to find a button.
-        if !hasAPIKeyForCurrentProvider() {
+        let provider = SettingsStore.shared.sttProvider
+        if provider.requiresAPIKey, !SettingsStore.shared.hasAPIKey(for: provider) {
             SettingsStore.shared.promptForKeychainAccessIfBlocked()
         }
 
-        guard hasAPIKeyForCurrentProvider() else {
-            Debug.log("startRecording() SKIPPED - no API key for \(SettingsStore.shared.sttProvider)")
-            openSettings()
+        guard isProviderReady() else {
+            Debug.log("startRecording() SKIPPED - \(provider) is not set up (API key or Local model)")
+            openSettingsForMissingProviderSetup()
             return
         }
 
@@ -2319,6 +2356,13 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Settings
 
     @objc private func openSettings() {
+        showSettings(pane: nil)
+    }
+
+    private func showSettings(pane: SettingsPane?) {
+        if let pane {
+            SettingsPaneRequest.request(pane)
+        }
         if settingsWindow == nil {
             let hostingController = NSHostingController(rootView: SettingsView())
             let window = NSWindow(contentViewController: hostingController)
@@ -2468,7 +2512,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func showOnboarding() {
         if onboardingWindow == nil {
-            let hasAPIKey = hasAPIKeyForCurrentProvider()
+            let hasAPIKey = isProviderConfigured()
             let microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
             let accessibilityGranted = TextPaster.checkAccessibilityPermission()
             let startStep = PermissionSetup.startStep(

@@ -20,7 +20,8 @@ struct SettingsView: View {
 
     /// `TYPESTER_PANE=<pane>` opens a specific pane (screenshots, QA).
     private static var initialPane: SettingsPane {
-        ProcessInfo.processInfo.environment["TYPESTER_PANE"]
+        if let requested = SettingsPaneRequest.take() { return requested }
+        return ProcessInfo.processInfo.environment["TYPESTER_PANE"]
             .flatMap(SettingsPane.init(environmentValue:)) ?? .general
     }
 
@@ -67,6 +68,11 @@ struct SettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .updateInstallRequested)) { _ in
             updates.handleInstallRequest()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .settingsPaneRequested)) { _ in
+            if let pane = SettingsPaneRequest.take() {
+                navigator.select(pane)
+            }
         }
     }
 
@@ -120,6 +126,8 @@ struct SettingsView: View {
             KeyboardShortcutsPane(status: hotkeyStatus)
         case .provider:
             ProviderPane(drafts: keyDrafts)
+        case .models:
+            ModelsPane()
         case .dictation:
             DictationPane()
         case .dictionary:

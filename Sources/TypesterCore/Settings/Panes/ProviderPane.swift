@@ -6,11 +6,13 @@ struct ProviderPane: View {
     @ObservedObject var drafts: APIKeyDrafts
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var openRouterModels = OpenRouterModelsStore.shared
+    @ObservedObject private var localModels = LocalModelStore.shared
+    @EnvironmentObject private var navigator: SettingsNavigator
 
     var body: some View {
         SettingsGroup(
             "Speech-to-text provider",
-            footer: "Pay as you go: you pay the provider directly for what you dictate — Alir never sees your audio.",
+            footer: "Cloud providers are pay as you go: you pay the provider directly for what you dictate — Alir never sees your audio. Local runs on this Mac for free.",
             anchor: .provider
         ) {
             let order = STTProviderType.displayOrder
@@ -18,7 +20,7 @@ struct ProviderPane: View {
                 ProviderChoiceRow(
                     provider: provider,
                     isSelected: settings.sttProvider == provider,
-                    hasKey: settings.hasAPIKey(for: provider),
+                    isReady: settings.isProviderReady(provider),
                     showsDivider: provider != order.last
                 ) {
                     settings.sttProvider = provider
@@ -32,10 +34,15 @@ struct ProviderPane: View {
         }
 
         // Key before model: without a key nothing works, so its CTA stays
-        // above the fold.
-        apiKeyGroup
+        // above the fold. Local needs no key.
+        if settings.sttProvider.requiresAPIKey {
+            apiKeyGroup
+        }
 
-        SettingsGroup("\(settings.sttProvider.displayName) model", anchor: .model) {
+        SettingsGroup(
+            "\(settings.sttProvider.displayName) model",
+            anchor: settings.sttProvider == .local ? .localModel : .model
+        ) {
             modelRows
         }
     }
@@ -109,6 +116,55 @@ struct ProviderPane: View {
                     .help("Real-time transcription costs more than Async.")
                 }
             }
+
+        case .local:
+            localModelRows
+        }
+    }
+
+    /// The installed model in use, a picker when there are several, and the
+    /// way to the Models pane to download or delete them.
+    @ViewBuilder
+    private var localModelRows: some View {
+        let installed = localModels.installedModels
+        if installed.isEmpty {
+            SettingsRow(
+                "No model downloaded",
+                subtitle: "Local transcription needs an on-device model. Pick one sized for this Mac in Models.",
+                systemImage: "exclamationmark.triangle",
+                showsDivider: true
+            ) {
+                Button("Get a Model") { navigator.select(.models, anchor: .localModels) }
+                    .buttonStyle(.pillProminent)
+            }
+        } else {
+            SettingsRow(
+                "Model",
+                subtitle: localModels.activeModel.map { "\($0.languageSummary)" },
+                systemImage: "cpu",
+                showsDivider: true
+            ) {
+                Picker("Model", selection: Binding(
+                    get: { localModels.activeModelID ?? installed[0].id },
+                    set: { localModels.setActive($0) }
+                )) {
+                    ForEach(installed) { model in
+                        Text(model.name).tag(model.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+        SettingsNavigationRow(
+            title: "Manage on-device models",
+            subtitle: "Download, switch, or delete Whisper models.",
+            systemImage: "square.and.arrow.down",
+            value: installed.isEmpty ? nil : "\(installed.count) installed",
+            showsDivider: false
+        ) {
+            navigator.select(.models)
         }
     }
 
@@ -243,6 +299,12 @@ struct ProviderPane: View {
                 provider: provider, hasSavedKey: saved,
                 loadStored: { settings.xaiApiKey },
                 save: { settings.xaiApiKey = $0 }, remove: { settings.xaiApiKey = nil }
+            )
+        case .local:
+            // Never shown: the key group is hidden for providers without a key.
+            return APIKeyFieldConfig(
+                provider: provider, hasSavedKey: false,
+                loadStored: { nil }, save: { _ in }, remove: {}
             )
         }
     }
@@ -429,11 +491,12 @@ struct ProviderPane: View {
 // MARK: - Provider choice
 
 /// One provider in the picker list: radio mark, name (with a "Recommended"
-/// badge on Soniox), tagline, and a key icon once a key is saved.
+/// badge on Soniox), tagline, and a key icon once a key is saved (a chip icon
+/// once Local has a model).
 private struct ProviderChoiceRow: View {
     let provider: STTProviderType
     let isSelected: Bool
-    let hasKey: Bool
+    let isReady: Bool
     let showsDivider: Bool
     let action: () -> Void
 
@@ -456,6 +519,9 @@ private struct ProviderChoiceRow: View {
                             if provider.isRecommended {
                                 SettingsBadge(text: "Recommended")
                             }
+                            if !provider.requiresAPIKey {
+                                SettingsBadge(text: "Offline", tint: Codex.green)
+                            }
                         }
                         Text(provider.tagline)
                             .font(.system(size: 11.5))
@@ -463,11 +529,11 @@ private struct ProviderChoiceRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
-                    if hasKey {
-                        Image(systemName: "key.fill")
+                    if isReady {
+                        Image(systemName: provider.requiresAPIKey ? "key.fill" : "cpu.fill")
                             .font(.system(size: 10.5))
                             .foregroundStyle(Codex.textTertiary)
-                            .help("API key saved")
+                            .help(readyText)
                     }
                 }
                 .padding(.horizontal, Codex.Metrics.rowInset)
@@ -475,11 +541,11 @@ private struct ProviderChoiceRow: View {
                 .background(hovering && !isSelected ? Codex.hover : Color.clear)
                 .contentShape(Rectangle())
             }
-            .focuslessButton()
+            .bubblePressButton(scale: 0.99)
             .onHover { hovering = $0 }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(provider.isRecommended ? "\(provider.displayName), recommended" : provider.displayName)
-            .accessibilityValue(provider.tagline + (hasKey ? ". API key saved" : ""))
+            .accessibilityValue(provider.tagline + (isReady ? ". \(readyText)" : ""))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 
             if showsDivider {
@@ -487,10 +553,14 @@ private struct ProviderChoiceRow: View {
             }
         }
     }
+
+    private var readyText: String {
+        provider.requiresAPIKey ? "API key saved" : "On-device model ready"
+    }
 }
 
-/// Radio-style selection mark in the accent color.
-private struct RadioMark: View {
+/// Radio-style selection mark in the accent color (also used by the Models pane).
+struct RadioMark: View {
     let isOn: Bool
 
     var body: some View {

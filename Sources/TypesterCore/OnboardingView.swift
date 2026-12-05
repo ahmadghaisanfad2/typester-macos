@@ -10,6 +10,7 @@ import AVFoundation
 struct OnboardingView: View {
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var openRouterModels = OpenRouterModelsStore.shared
+    @ObservedObject private var localModels = LocalModelStore.shared
     @StateObject private var docking = SystemSettingsDocking()
 
     @State private var step: OnboardingStep
@@ -25,7 +26,8 @@ struct OnboardingView: View {
 
     var onComplete: () -> Void
 
-    static let windowSize = CGSize(width: 600, height: 650)
+    // Tall enough for six providers plus the key (or Local model) section.
+    static let windowSize = CGSize(width: 600, height: 690)
 
     init(initialStep: Int = 1, onComplete: @escaping () -> Void) {
         self.onComplete = onComplete
@@ -42,6 +44,13 @@ struct OnboardingView: View {
         settings.hasAPIKey(for: settings.sttProvider)
     }
 
+    /// Key saved, or (for Local) a model installed.
+    private var providerReady: Bool {
+        settings.isProviderReady(settings.sttProvider)
+    }
+
+    private var needsKey: Bool { settings.sttProvider.requiresAPIKey }
+
     private var micGranted: Bool { micStatus == .authorized }
 
     private var micState: PermissionState {
@@ -55,7 +64,8 @@ struct OnboardingView: View {
     private var canContinue: Bool {
         switch step {
         case .welcome, .done: return true
-        case .provider: return hasApiKey || !apiKeyInput.isEmpty
+        // Local never blocks setup: the model can be downloaded later.
+        case .provider: return !needsKey || hasApiKey || !apiKeyInput.isEmpty
         case .microphone: return micGranted
         case .accessibility: return accessibilityGranted
         }
@@ -63,7 +73,7 @@ struct OnboardingView: View {
 
     private func isComplete(_ step: OnboardingStep) -> Bool {
         switch step {
-        case .provider: return hasApiKey
+        case .provider: return providerReady
         case .microphone: return micGranted
         case .accessibility: return accessibilityGranted
         case .welcome, .done: return false
@@ -123,7 +133,7 @@ struct OnboardingView: View {
         .background(Codex.background)
         .background(WindowAccessor { docking.attach($0) })
         .onAppear {
-            if !STTProviderType.displayOrder.contains(where: { settings.hasAPIKey(for: $0) }),
+            if !STTProviderType.displayOrder.contains(where: { settings.isProviderReady($0) }),
                settings.sttProvider != .recommended {
                 settings.sttProvider = .recommended
             }
@@ -233,13 +243,19 @@ struct OnboardingView: View {
         VStack(spacing: 16) {
             OnboardingTitle(
                 title: "Connect a transcription provider",
-                subtitle: "You pay the provider directly — \(AppBrand.name) never sees your audio."
+                subtitle: needsKey
+                    ? "You pay the provider directly — \(AppBrand.name) never sees your audio."
+                    : "Local transcribes on this Mac — your audio never leaves it."
             )
             .padding(.top, 10)
 
-            ProviderPicker(selection: $settings.sttProvider) { settings.hasAPIKey(for: $0) }
+            ProviderPicker(selection: $settings.sttProvider) { settings.isProviderReady($0) }
 
-            apiKeySection
+            if needsKey {
+                apiKeySection
+            } else {
+                localModelSection
+            }
         }
         .padding(.horizontal, 36)
     }
@@ -322,6 +338,48 @@ struct OnboardingView: View {
         }
     }
 
+    /// Local needs no key: offer the model recommended for this Mac, which
+    /// can also be fetched later in Settings → Models.
+    @ViewBuilder
+    private var localModelSection: some View {
+        let recommended = localModels.assessments.first { $0.fit == .recommended }?.model
+        let active = localModels.activeModel
+        VStack(alignment: .leading, spacing: 9) {
+            if let model = active ?? recommended {
+                HStack(spacing: 10) {
+                    IconTile(systemImage: "cpu.fill", style: .filled(Codex.Tile.green), size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(model.name)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Codex.text)
+                            if active == nil {
+                                SettingsBadge(text: "Recommended for this Mac")
+                            }
+                        }
+                        Text(active == nil
+                             ? "\(LocalModelRecommender.formatBytes(model.downloadBytes)) download · \(model.languageSummary)"
+                             : "Installed and ready. Dictation stays on this Mac.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Codex.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    LocalModelDownloadButton(model: model)
+                }
+                .padding(12)
+                .background(BubbleSurface(cornerRadius: 14, elevation: 8))
+            }
+
+            Text("Local runs Whisper on your Mac: free, private, no API key. Text arrives after you stop speaking. You can continue now and download or switch models later in Settings → Models.")
+                .font(.system(size: 11))
+                .foregroundStyle(Codex.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { localModels.refresh() }
+    }
+
     /// Provider-specific model / mode picker (same settings as before).
     @ViewBuilder
     private var providerOptions: some View {
@@ -367,7 +425,7 @@ struct OnboardingView: View {
                 }
                 .help("Real-time transcription costs more than Async.")
             }
-        case .deepgram:
+        case .deepgram, .local:
             EmptyView()
         }
     }
@@ -654,7 +712,7 @@ struct OnboardingView: View {
 
     private func goForward() {
         guard canContinue else { return }
-        if step == .provider, !hasApiKey, !apiKeyInput.isEmpty {
+        if step == .provider, needsKey, !hasApiKey, !apiKeyInput.isEmpty {
             saveApiKeyInput()
         }
         go(to: nextStep(after: step), forward: true)
@@ -673,7 +731,7 @@ struct OnboardingView: View {
     private func enter(_ step: OnboardingStep) {
         switch step {
         case .provider:
-            if !hasApiKey {
+            if needsKey, !hasApiKey {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { isApiKeyFocused = true }
             }
         case .microphone:
@@ -706,6 +764,8 @@ struct OnboardingView: View {
             settings.openrouterApiKey = apiKeyInput
         case .xai:
             settings.xaiApiKey = apiKeyInput
+        case .local:
+            break
         }
     }
 

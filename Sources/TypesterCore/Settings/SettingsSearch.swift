@@ -59,11 +59,18 @@ enum SettingsSearchIndex {
             .init(pane: .provider, title: "Get an API key", anchor: .apiKey, keywords: ["sign up", "account", "console", "create key"]),
             .init(pane: .provider, title: "Pricing", anchor: .apiKey, keywords: ["cost", "price", "pay as you go", "billing"]),
             .init(pane: .provider, title: "Recommended provider", anchor: .provider, keywords: ["soniox", "best", "indonesian"]),
+            .init(pane: .provider, title: "Local model", anchor: .localModel, keywords: ["offline", "on-device", "whisper", "private", "no api key"]),
+
+            // Models
+            .init(pane: .models, title: "This Mac", anchor: .thisMac, keywords: ["memory", "ram", "disk", "chip", "apple silicon", "intel", "hardware"]),
+            .init(pane: .models, title: "Download a model", anchor: .localModels, keywords: ["whisper", "offline", "on-device", "local", "download", "install", "delete", "turbo"]),
+            .init(pane: .models, title: "Nemotron & Parakeet", anchor: .unavailableModels, keywords: ["nvidia", "nemotron", "parakeet"]),
 
             // Dictation
             .init(pane: .dictation, title: "Paste on pause", anchor: .transcription, keywords: ["endpoint", "utterance", "auto paste"]),
             .init(pane: .dictation, title: "Copy transcript to clipboard", anchor: .transcription, keywords: ["clipboard", "copy", "pasteboard"]),
             .init(pane: .dictation, title: "Remove filler words", anchor: .transcription, keywords: ["um", "uh", "filler", "hesitation"]),
+            .init(pane: .dictation, title: "Add a space after transcription", anchor: .transcription, keywords: ["space", "trailing space", "spacing", "join"]),
             .init(pane: .dictation, title: "Punctuation", anchor: .transcription, keywords: ["style", "transcript style", "casual", "minimal"]),
             .init(pane: .dictation, title: "Focus on my voice", anchor: .voiceFocus, keywords: ["speaker", "noise", "voice isolation", "diarization"]),
             .init(pane: .dictation, title: "macOS mic mode", anchor: .voiceFocus, keywords: ["microphone mode", "voice isolation", "wide spectrum"]),

@@ -8,6 +8,11 @@ let packageDir = URL(fileURLWithPath: #file).deletingLastPathComponent().path
 let package = Package(
     name: "typester",
     platforms: [.macOS(.v13)],
+    dependencies: [
+        // On-device Whisper (CoreML). Pinned: the Local provider's model
+        // catalog and loading code are written against this release.
+        .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.1.1")
+    ],
     targets: [
         // Objective-C shims for AVFAudio calls that raise NSExceptions
         .target(
@@ -17,7 +22,10 @@ let package = Package(
         // Non-UI logic (builds with Command Line Tools; used by tests)
         .target(
             name: "TypesterCore",
-            dependencies: ["TypesterObjC"],
+            dependencies: [
+                "TypesterObjC",
+                .product(name: "WhisperKit", package: "WhisperKit")
+            ],
             path: "Sources/TypesterLogic"
         ),
         // SwiftUI / AppKit UI (requires SwiftUI macro plugins; CI / full Xcode)

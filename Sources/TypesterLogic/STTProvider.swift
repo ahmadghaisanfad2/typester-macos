@@ -6,6 +6,8 @@ public enum STTProviderType: String, Codable, CaseIterable {
     case openai = "openai"
     case openrouter = "openrouter"
     case xai = "xai"
+    /// On-device Whisper; models are downloaded in Settings → Models.
+    case local = "local"
 
     public var displayName: String {
         switch self {
@@ -14,7 +16,13 @@ public enum STTProviderType: String, Codable, CaseIterable {
         case .openai: return "OpenAI"
         case .openrouter: return "OpenRouter"
         case .xai: return "xAI"
+        case .local: return "Local"
         }
+    }
+
+    /// False for providers that run on this Mac and need no API key.
+    public var requiresAPIKey: Bool {
+        self != .local
     }
 
     /// Model ID sent to the provider API (or selected OpenAI / Soniox / OpenRouter model).
@@ -25,6 +33,8 @@ public enum STTProviderType: String, Codable, CaseIterable {
         case .openai: return SettingsStore.shared.openaiModel.rawValue
         case .openrouter: return SettingsStore.shared.openrouterModelID
         case .xai: return SettingsStore.shared.xaiMode.modelID
+        // The folder snapshot is safe to read from any thread; its name is the model id.
+        case .local: return LocalModelStore.shared.activeModelFolder?.lastPathComponent ?? "none"
         }
     }
 
@@ -32,6 +42,7 @@ public enum STTProviderType: String, Codable, CaseIterable {
     public var audioSampleRate: Double {
         switch self {
         case .soniox, .deepgram, .openrouter, .xai: return 16_000
+        case .local: return Double(LocalWhisperClient.sampleRate)
         case .openai: return 24_000
         }
     }
@@ -43,14 +54,14 @@ public enum STTProviderType: String, Codable, CaseIterable {
     public var transcriptJoinStyle: TranscriptTokenJoinStyle {
         switch self {
         case .soniox: return .concatenate
-        case .deepgram, .openai, .openrouter, .xai: return .spaceBetweenUnpadded
+        case .deepgram, .openai, .openrouter, .xai, .local: return .spaceBetweenUnpadded
         }
     }
 
     /// True when the provider buffers audio and returns text only after stop (no live interim).
     public var isBatchTranscription: Bool {
         switch self {
-        case .openrouter:
+        case .openrouter, .local:
             return true
         case .soniox:
             return SettingsStore.shared.sonioxMode == .async

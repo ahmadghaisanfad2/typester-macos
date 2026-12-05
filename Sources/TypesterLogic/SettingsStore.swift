@@ -726,7 +726,16 @@ public class SettingsStore: ObservableObject {
     /// True when a key is stored for `provider`, answered without Keychain
     /// access. The UI asks this on every render.
     public func hasAPIKey(for provider: STTProviderType) -> Bool {
-        configuredAccounts.contains(keychainAccount(for: provider))
+        guard let account = keychainAccount(for: provider) else { return false }
+        return configuredAccounts.contains(account)
+    }
+
+    /// True when `provider` can transcribe right now: a saved API key for the
+    /// cloud providers, an installed active model for Local.
+    public func isProviderReady(_ provider: STTProviderType) -> Bool {
+        provider.requiresAPIKey
+            ? hasAPIKey(for: provider)
+            : LocalModelStore.shared.activeModelFolder != nil
     }
 
     /// True when stored keys exist but macOS has not authorised this build to
@@ -737,18 +746,19 @@ public class SettingsStore: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: keychainAccessBlockedKey) }
     }
 
-    private func keychainAccount(for provider: STTProviderType) -> String {
+    private func keychainAccount(for provider: STTProviderType) -> String? {
         switch provider {
         case .soniox: return sonioxKeychainAccount
         case .deepgram: return deepgramKeychainAccount
         case .openai: return openaiKeychainAccount
         case .openrouter: return openrouterKeychainAccount
         case .xai: return xaiKeychainAccount
+        case .local: return nil
         }
     }
 
     private var legacyKeychainAccounts: [String] {
-        STTProviderType.allCases.map(keychainAccount(for:))
+        STTProviderType.allCases.compactMap(keychainAccount(for:))
     }
 
     /// The keys, read from the Keychain at most once per process and then held.

@@ -169,6 +169,8 @@ struct DictionaryPane: View {
             return "Words are replaced locally before paste. OpenRouter transcription does not receive dictionary hints."
         case .xai:
             return "Words are replaced locally before paste; correct terms are also sent to xAI as key-term hints."
+        case .local:
+            return "Words are replaced locally before paste; correct terms also prompt the on-device Whisper model."
         }
     }
 
