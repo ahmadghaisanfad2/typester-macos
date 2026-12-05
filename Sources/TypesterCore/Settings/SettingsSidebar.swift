@@ -169,17 +169,17 @@ private struct SidebarPaneRow: View {
             .padding(.vertical, 5)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Codex.sidebarSelection)
+                    // The selected pane floats as a small raised bubble.
+                    BubbleSurface(cornerRadius: 10, fill: Codex.surface, elevation: 5)
                         .matchedGeometryEffect(id: "selection", in: namespace)
                 } else if hovering {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Codex.hover)
                 }
             }
             .contentShape(Rectangle())
         }
-        .focuslessButton()
+        .bubblePressButton(scale: 0.97)
         .onHover { hovering = $0 }
         .accessibilityLabel(needsAttention ? "\(pane.title), needs attention" : pane.title)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

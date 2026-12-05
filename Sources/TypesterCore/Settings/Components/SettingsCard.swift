@@ -79,7 +79,8 @@ extension SettingsGroup where Accessory == EmptyView {
 
 // MARK: - Card
 
-/// White rounded card with a hairline outline on the off-white canvas.
+/// Floating "bubble" card: rounded surface with a lit top rim and soft
+/// layered shadows on the off-white canvas (see `BubbleSurface`).
 struct SettingsCard<Content: View>: View {
     var highlighted: Bool = false
     private let content: Content
@@ -95,9 +96,10 @@ struct SettingsCard<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: Codex.Metrics.cardRadius, style: .continuous)
         VStack(spacing: 0) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(Codex.surface))
+            // Clip the rows (hover washes) to the card, but draw the surface
+            // and its shadows outside the clip so they are not cut off.
             .clipShape(shape)
-            .overlay(HairlineBorder(cornerRadius: Codex.Metrics.cardRadius, color: Codex.cardBorder))
+            .background(BubbleSurface(cornerRadius: Codex.Metrics.cardRadius))
             .overlay(
                 // Search "jump to" flash.
                 HairlineBorder(cornerRadius: Codex.Metrics.cardRadius, color: Codex.accent, lineWidth: 2)
@@ -255,7 +257,7 @@ struct SettingsNavigationRow: View {
                 .background(hovering ? Codex.hover : Color.clear)
                 .contentShape(Rectangle())
             }
-            .focuslessButton()
+            .bubblePressButton(scale: 0.99)
             .onHover { hovering = $0 }
             .animation(Codex.Motion.quick, value: hovering)
             .accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
@@ -344,41 +346,13 @@ struct SettingsBadge: View {
 
 // MARK: - Pill button
 
-/// Capsule push button ("Check for Updates", "Reset All"): raised surface,
-/// hairline outline, hover wash.
+/// Capsule push button ("Check for Updates", "Reset All"). Kept as the name
+/// every pane uses; it draws the tactile bubble button.
 struct PillButtonStyle: ButtonStyle {
     var prominent: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
-        PillButtonBody(configuration: configuration, prominent: prominent)
-    }
-
-    private struct PillButtonBody: View {
-        let configuration: Configuration
-        let prominent: Bool
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(prominent ? Color.white : Codex.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(prominent ? Codex.accent : Codex.segmentThumb)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .fill(Color.black.opacity(configuration.isPressed ? 0.08 : (hovering ? 0.03 : 0)))
-                )
-                .overlay(CapsuleBorder(color: prominent ? Color.clear : Codex.cardBorder))
-                .shadow(color: Color.black.opacity(prominent ? 0 : 0.06), radius: 1, y: 0.5)
-                .opacity(isEnabled ? 1 : 0.5)
-                .contentShape(Capsule())
-                .onHover { hovering = $0 }
-        }
+        TactileButtonStyle(kind: prominent ? .primary : .secondary).makeBody(configuration: configuration)
     }
 }
 
@@ -395,6 +369,7 @@ struct IconButton: View {
     let action: () -> Void
 
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -404,9 +379,11 @@ struct IconButton: View {
                 .frame(width: size, height: size)
                 .background(Circle().fill(hovering ? Codex.hover : Color.clear))
                 .contentShape(Circle())
+                .scaleEffect(hovering && !reduceMotion ? 1.08 : 1)
         }
-        .focuslessButton()
+        .bubblePressButton(scale: 0.88)
         .onHover { hovering = $0 }
+        .animation(Bubble.Motion.hover(reduceMotion), value: hovering)
         .help(label)
         .accessibilityLabel(label)
     }

@@ -278,12 +278,13 @@ struct AddTermView: View {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
+                .buttonStyle(.pill)
 
                 Button("Add") {
                     save()
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.pillProminent)
                 .disabled(trimmed.isEmpty)
             }
             .padding(12)
